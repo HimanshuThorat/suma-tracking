@@ -140,7 +140,20 @@ export const api = {
   closeAttendanceDay: (dayId, punchOutTime, note) =>
     request('POST', `/api/attendance/days/${dayId}/close`, { body: { punchOutTime, note } }),
   // Login
-  login: (email, password) => request('POST', '/api/auth/login', { body: { email, password } }),
+  login: (email, password, deviceToken) => request('POST', '/api/auth/login', { body: { email, password, deviceToken: deviceToken || null } }),
+  // Step 45: the email code for a sign-in from a new device
+  verifyDeviceCode: (challenge, code) => request('POST', '/api/auth/device/verify', { body: { challenge, code } }),
+  resendDeviceCode: (challenge) => request('POST', '/api/auth/device/resend', { body: { challenge } }),
+  // Step 45: Login & Device Security
+  secSummary: () => request('GET', '/api/security/summary'),
+  secActivity: (afterId, filter, q, limit) => request('GET', '/api/security/activity', { query: { afterId, filter, q, limit } }),
+  secDevices: (status, q) => request('GET', '/api/security/devices', { query: { status, q } }),
+  secAlerts: (open) => request('GET', '/api/security/alerts', { query: { open } }),
+  secRevoke: (id, reason) => request('POST', `/api/security/devices/${id}/revoke`, { body: { reason } }),
+  secTrust: (id) => request('POST', `/api/security/devices/${id}/trust`),
+  secEndSessions: (userId) => request('POST', `/api/security/users/${userId}/end-sessions`),
+  secReview: (id, note) => request('POST', `/api/security/alerts/${id}/review`, { body: { note } }),
+  secSwitches: (body) => request('PUT', '/api/security/switches', { body }),
   logout: () => request('POST', '/api/auth/logout'),
   me: () => request('GET', '/api/auth/me'),
   changePassword: (currentPassword, newPassword) =>

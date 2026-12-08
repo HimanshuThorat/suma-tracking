@@ -4,6 +4,7 @@ import { rules } from '../validation.js'
 import { ThemeToggle } from '../theme.jsx'
 import { playBell } from '../sound.js'
 import CodeSphere from '../CodeSphere.jsx'
+import { getDeviceToken, saveDeviceToken } from '../trust.js'
 
 // Step 40: secure sign-in screen. The role list is for information only: a person's role comes from
 // their account, never from what they click here.
@@ -29,6 +30,15 @@ export default function LoginPage({ onLoggedIn, theme, onTheme }) {
   const [busy, setBusy] = useState(false)
   const [denied, setDenied] = useState(0)
   const [granted, setGranted] = useState(null)
+  const [challenge, setChallenge] = useState(null)
+
+  function enter(res, who) {
+    saveDeviceToken(who, res.deviceToken)
+    setToken(res.token)
+    setPassword('')
+    playBell()
+    setGranted({ ...res.user, mustChangePassword: res.mustChangePassword })
+  }
 
   async function submit(e) {
     e.preventDefault()
@@ -39,11 +49,13 @@ export default function LoginPage({ onLoggedIn, theme, onTheme }) {
     if (!password) { setError('Enter your password.'); return }
     setBusy(true)
     try {
-      const res = await api.login(email.trim(), password)
-      setToken(res.token)
-      setPassword('')
-      playBell()
-      setGranted({ ...res.user, mustChangePassword: res.mustChangePassword })
+      const res = await api.login(email.trim(), password, getDeviceToken(email))
+      if (res.codeRequired) {
+        setPassword('')
+        setChallenge({ id: res.challenge, maskedEmail: res.maskedEmail })
+        return
+      }
+      enter(res, email)
     } catch (err) {
       setError(err.message)
       setDenied((n) => n + 1)
@@ -68,6 +80,9 @@ export default function LoginPage({ onLoggedIn, theme, onTheme }) {
       </header>
 
       <main className="auth-main">
+        {challenge ? (
+          <DeviceCode challenge={challenge} onBack={() => setChallenge(null)} onDone={(res) => enter(res, email)} />
+        ) : (
         <section className={`hud-card${denied ? ' is-denied' : ''}`} key={denied} aria-labelledby="signin-title">
           <span className="hud-corner tl" aria-hidden="true" /><span className="hud-corner tr" aria-hidden="true" />
           <span className="hud-corner bl" aria-hidden="true" /><span className="hud-corner br" aria-hidden="true" />
@@ -92,8 +107,10 @@ export default function LoginPage({ onLoggedIn, theme, onTheme }) {
               {busy ? 'Verifying...' : 'Sign in'}
             </button>
             <p className="fine">After 5 wrong passwords the account is locked for 15 minutes. A sign-in sound plays when access is granted.</p>
+            <p className="fine monitor-note">For security, every sign-in is recorded: time, IP address, browser, system and device.</p>
           </form>
         </section>
+        )}
 
         <section className="hud-roles" aria-labelledby="roles-title">
           <div className="hud-label"><span className="hud-dot amber" aria-hidden="true" /> ACCESS LEVELS</div>
@@ -164,5 +181,96 @@ function Granted({ user, theme, onEnter }) {
         <p className="fine">Opening in {Math.max(left, 0)} s {'\u00b7'} move or drag the mouse to turn the sphere</p>
       </div>
     </div>
+  )
+}
+
+/** Step 45: a sign-in from a new device needs the 6-digit code that was emailed. */
+function DeviceCode({ challenge, onBack, onDone }) {
+  const [digits, setDigits] = useState(['', '', '', '', '', ''])
+  const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [wait, setWait] = useState(30)
+  const boxes = useRef([])
+
+  useEffect(() => {
+    boxes.current[0]?.focus()
+  }, [])
+  useEffect(() => {
+    if (wait <= 0) return undefined
+    const id = setTimeout(() => setWait((w) => w - 1), 1000)
+    return () => clearTimeout(id)
+  }, [wait])
+
+  async function verify(code) {
+    setBusy(true)
+    setError('')
+    try {
+      const res = await api.verifyDeviceCode(challenge.id, code)
+      onDone(res)
+    } catch (e) {
+      setError(e.message)
+      setDigits(['', '', '', '', '', ''])
+      boxes.current[0]?.focus()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function put(i, v) {
+    const clean = v.replace(/\D/g, '')
+    if (clean.length > 1) {
+      const next = clean.slice(0, 6).split('')
+      while (next.length < 6) next.push('')
+      setDigits(next)
+      if (clean.length >= 6) verify(clean.slice(0, 6))
+      else boxes.current[clean.length]?.focus()
+      return
+    }
+    const next = [...digits]
+    next[i] = clean
+    setDigits(next)
+    if (clean && i < 5) boxes.current[i + 1]?.focus()
+    if (next.every((d) => d)) verify(next.join(''))
+  }
+
+  async function resend() {
+    setError('')
+    setInfo('')
+    try {
+      const r = await api.resendDeviceCode(challenge.id)
+      setInfo(r.message)
+      setWait(30)
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+
+  return (
+    <section className="hud-card code-card" aria-labelledby="code-title">
+      <span className="hud-corner tl" aria-hidden="true" /><span className="hud-corner tr" aria-hidden="true" />
+      <span className="hud-corner bl" aria-hidden="true" /><span className="hud-corner br" aria-hidden="true" />
+      <div className="hud-label"><span className="hud-dot amber" aria-hidden="true" /> NEW DEVICE DETECTED</div>
+      <h1 id="code-title">Check your email</h1>
+      <p className="muted">This device is new for your account. We sent a 6-digit code to <strong>{challenge.maskedEmail}</strong>. It works for 10 minutes.</p>
+      <form onSubmit={(e) => { e.preventDefault(); if (digits.every((d) => d)) verify(digits.join('')) }} noValidate>
+        <div className="code-boxes" role="group" aria-label="6-digit code">
+          {digits.map((d, i) => (
+            <input key={i} ref={(el) => { boxes.current[i] = el }} className="code-box" inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'}
+              maxLength={6} value={d} aria-label={`Digit ${i + 1}`} disabled={busy}
+              onChange={(e) => put(i, e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Backspace' && !d && i > 0) boxes.current[i - 1]?.focus() }} />
+          ))}
+        </div>
+        {error && <div className="alert error hud-denied" role="alert">{error}</div>}
+        {info && <div className="alert ok" role="status">{info}</div>}
+        <button className="btn primary wide hud-submit" type="submit" disabled={busy || !digits.every((d) => d)}>{busy ? 'Checking...' : 'Verify'}</button>
+        <div className="code-links">
+          <button type="button" className="linklike" onClick={resend} disabled={wait > 0}>{wait > 0 ? `Send a new code in ${wait} s` : 'Send a new code'}</button>
+          <button type="button" className="linklike" onClick={onBack}>Back to sign in</button>
+        </div>
+        <p className="fine">Never give this code to anyone. Suma Soft staff will never ask for it.</p>
+      </form>
+    </section>
   )
 }

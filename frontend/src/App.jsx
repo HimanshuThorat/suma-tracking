@@ -13,6 +13,7 @@ import TicketsPage from './pages/TicketsPage.jsx'
 import TeamPage from './pages/TeamPage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import SecurityPage from './pages/SecurityPage.jsx'
+import LoginSecurityPage from './pages/LoginSecurityPage.jsx'
 import KnowledgePage from './pages/KnowledgePage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 import SlaPage from './pages/SlaPage.jsx'
@@ -38,6 +39,7 @@ const MENU = [
   { key: 'notifications', label: 'Notifications', icon: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0' },
   { key: 'knowledge', label: 'Knowledge Base', icon: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5', perms: ['KB_VIEW', 'KB_MANAGE'] },
   { key: 'security', label: 'Security', icon: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', perms: ['ROLE_MANAGE', 'AUDIT_VIEW'] },
+  { key: 'login-security', label: 'Login Security', icon: 'M4 5h16v11H4zM8 20h8M12 16v4M7 9l2 2-2 2M11 13h4', perms: ['SECURITY_MONITOR'] },
   { key: 'settings', label: 'Settings', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z' },
 ]
 
@@ -251,6 +253,7 @@ export default function App() {
             {current === 'team' && <TeamPage user={user} />}
             {current === 'reports' && <ReportsPage user={user} />}
             {current === 'security' && <SecurityPage user={user} />}
+            {current === 'login-security' && <LoginSecurityPage user={user} />}
             {current === 'sla' && <SlaPage user={user} />}
             {current === 'automation' && <AutomationPage user={user} />}
             {current === 'notifications' && <NotificationsPage user={user} onCountChange={setUnread} />}

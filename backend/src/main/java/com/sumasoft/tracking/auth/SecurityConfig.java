@@ -42,6 +42,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                 // Step 43: "Forgot password?" works without signing in
                 .requestMatchers(HttpMethod.POST, "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
+                // Step 45: the email code for a sign-in from a new device
+                .requestMatchers(HttpMethod.POST, "/api/auth/device/verify", "/api/auth/device/resend").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/auth/reset-password/check").permitAll()
                 .requestMatchers("/error").permitAll()
                 .anyRequest().authenticated())

@@ -7,6 +7,7 @@ import com.sumasoft.tracking.auth.AuthDtos.LoginResponse;
 import com.sumasoft.tracking.auth.AuthDtos.MeResponse;
 import com.sumasoft.tracking.auth.AuthDtos.MessageResponse;
 import com.sumasoft.tracking.auth.AuthDtos.ResetPasswordRequest;
+import com.sumasoft.tracking.security.DeviceSecurityService;
 import com.sumasoft.tracking.user.AppUser;
 import com.sumasoft.tracking.user.UserRepository;
 import org.springframework.http.HttpStatus;
@@ -51,6 +52,7 @@ public class AuthService {
     private final LoginHistoryRepository historyRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditService audit;
+    private final DeviceSecurityService devices;
     /** Used to spend the same time on unknown emails as on real ones. */
     private final String dummyHash;
 
@@ -58,12 +60,14 @@ public class AuthService {
                        UserSessionRepository sessionRepository,
                        LoginHistoryRepository historyRepository,
                        PasswordEncoder passwordEncoder,
-                       AuditService audit) {
+                       AuditService audit,
+                       DeviceSecurityService devices) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.historyRepository = historyRepository;
         this.passwordEncoder = passwordEncoder;
         this.audit = audit;
+        this.devices = devices;
         this.dummyHash = passwordEncoder.encode("timing-dummy-password-123");
     }
 
@@ -75,41 +79,78 @@ public class AuthService {
         Instant now = Instant.now();
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         String password = request.password();
+        String deviceToken = request.deviceToken();
 
         AppUser user = userRepository.findByEmailIgnoreCase(email).orElse(null);
         if (user == null) {
             spendTime(password);
-            record(null, email, "LOGIN_FAILED", ipAddress, userAgent, now);
+            failed(null, email, "LOGIN_FAILED", ipAddress, userAgent, now, deviceToken);
             throw loginFailed();
         }
         if (user.isLocked(now)) {
-            record(user, email, "LOGIN_LOCKED", ipAddress, userAgent, now);
+            failed(user, email, "LOGIN_LOCKED", ipAddress, userAgent, now, deviceToken);
             throw loginFailed();
         }
         if (!"ACTIVE".equals(user.getStatus())) {
             spendTime(password);
-            record(user, email, "LOGIN_INACTIVE", ipAddress, userAgent, now);
+            failed(user, email, "LOGIN_INACTIVE", ipAddress, userAgent, now, deviceToken);
             throw loginFailed();
         }
         if (!user.hasPassword()) {
             spendTime(password);
-            record(user, email, "LOGIN_NO_PASSWORD", ipAddress, userAgent, now);
+            failed(user, email, "LOGIN_NO_PASSWORD", ipAddress, userAgent, now, deviceToken);
             throw loginFailed();
         }
         if (AuthSupport.tooLongForBcrypt(password) || !passwordEncoder.matches(password, user.getPasswordHash())) {
             boolean lockedNow = user.recordFailedLogin(now, MAX_FAILED_ATTEMPTS, LOCK_TIME);
             userRepository.save(user);
-            record(user, email, lockedNow ? "LOGIN_LOCKED" : "LOGIN_FAILED", ipAddress, userAgent, now);
+            failed(user, email, lockedNow ? "LOGIN_LOCKED" : "LOGIN_FAILED", ipAddress, userAgent, now, deviceToken);
             throw loginFailed();
         }
 
         user.recordSuccessfulLogin(now);
         userRepository.save(user);
+
+        // Step 45: is this a trusted device, a new one (maybe needing a code from email), or a blocked one?
+        DeviceSecurityService.Gate gate = devices.gate(user.getId(), user.getEmail(), user.getFullName(), deviceToken, ipAddress, userAgent);
+        if (gate.blocked()) {
+            devices.logAttempt(user.getId(), email, "LOGIN_FAILED", ipAddress, userAgent, now, gate.deviceId(), "REVOKED");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, gate.message());
+        }
+        if (gate.otp()) {
+            return new LoginResponse(null, null, false, null, true, gate.challenge(), gate.maskedEmail(), null);
+        }
+        return startSession(user, email, ipAddress, userAgent, now, gate.deviceId(), gate.trust(), gate.newDeviceToken());
+    }
+
+    /** Step 45: the right code from the email was typed: the device is now trusted and the sign-in finishes. */
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public LoginResponse verifyDeviceCode(String challenge, String code, String ipAddress, String userAgent) {
+        DeviceSecurityService.Verified v = devices.verify(challenge, code, ipAddress, userAgent);
+        AppUser user = userRepository.findById(v.userId()).orElseThrow(AuthService::loginFailed);
+        if (!"ACTIVE".equals(user.getStatus())) {
+            throw loginFailed();
+        }
+        return startSession(user, user.getEmail(), ipAddress, userAgent, Instant.now(), v.deviceId(), "TRUSTED", v.newDeviceToken());
+    }
+
+    private LoginResponse startSession(AppUser user, String email, String ipAddress, String userAgent, Instant now,
+                                       Long deviceId, String trust, String newDeviceToken) {
         String token = AuthSupport.newToken();
         UserSession session = sessionRepository.save(
                 UserSession.start(user, AuthSupport.sha256Hex(token), now, SESSION_MAX_LIFE, ipAddress, userAgent));
-        record(user, email, "LOGIN_SUCCESS", ipAddress, userAgent, now);
-        return new LoginResponse(token, session.getExpiresAt(), user.isMustChangePassword(), MeResponse.from(user));
+        sessionRepository.flush();
+        devices.bindSession(session.getId(), deviceId);
+        devices.logAttempt(user.getId(), email, "LOGIN_SUCCESS", ipAddress, userAgent, now, deviceId, trust);
+        return new LoginResponse(token, session.getExpiresAt(), user.isMustChangePassword(), MeResponse.from(user),
+                false, null, null, newDeviceToken);
+    }
+
+    /** A failed sign-in: saved with its device details, and checked for many failures in a short time. */
+    private void failed(AppUser user, String email, String event, String ip, String userAgent, Instant now, String deviceToken) {
+        Object[] d = devices.deviceOf(user == null ? null : user.getId(), deviceToken);
+        devices.logAttempt(user == null ? null : user.getId(), email, event, ip, userAgent, now, (Long) d[0], (String) d[1]);
+        devices.failedCheck(user == null ? null : user.getId(), email, ip);
     }
 
     // ---------------------------------------------------------------- every request
@@ -233,8 +274,10 @@ public class AuthService {
         }
     }
 
-    private void record(AppUser user, String email, String event, String ip, String userAgent, Instant now) {
-        historyRepository.save(LoginHistory.of(user, email, event, ip, userAgent, now));
+    private LoginHistory record(AppUser user, String email, String event, String ip, String userAgent, Instant now) {
+        LoginHistory h = historyRepository.save(LoginHistory.of(user, email, event, ip, userAgent, now));
+        historyRepository.flush();
+        return h;
     }
 
     /** A tiny "fact" for the audit history (never a password or token). */

@@ -31,6 +31,7 @@ public final class RouteRules {
         add("*", "/api/auth/**", "sign in");
         add("*", "/api/notifications/**", "see notifications");
         add("*", "/api/mail/**", "check email (Super Admin)");
+        add("*", "/api/security/**", "login and device security", "SECURITY_MONITOR");
         add("GET", "/api/notifications", "see notifications");
         add("GET", "/api/rbac/me", "see own permissions");
         add("GET", "/api/settings/public", "read basic settings");

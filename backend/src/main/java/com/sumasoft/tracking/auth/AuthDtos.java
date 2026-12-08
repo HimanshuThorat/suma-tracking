@@ -24,7 +24,18 @@ public final class AuthDtos {
 
             @NotBlank(message = "Password is required")
             @Size(max = 200, message = "Password is too long")
-            String password
+            String password,
+
+            /** Step 45: the trusted-device token this browser got at an earlier sign-in (may be empty). */
+            @Size(max = 100, message = "Device token is too long")
+            String deviceToken
+    ) {
+    }
+
+    /** Step 45: the 6-digit code from the email, for a sign-in from a new device. */
+    public record DeviceCodeRequest(
+            @NotBlank(message = "This sign-in has expired. Sign in again.") @Size(max = 100) String challenge,
+            @Size(max = 10) String code
     ) {
     }
 
@@ -70,8 +81,17 @@ public final class AuthDtos {
             String token,
             Instant expiresAt,
             boolean mustChangePassword,
-            MeResponse user
+            MeResponse user,
+            /** Step 45: true = a code was emailed; send it to /api/auth/device/verify with this challenge. */
+            boolean codeRequired,
+            String challenge,
+            String maskedEmail,
+            /** Step 45: a new trusted-device token for this browser to keep (only when a device was registered). */
+            String deviceToken
     ) {
+        public LoginResponse(String token, Instant expiresAt, boolean mustChangePassword, MeResponse user) {
+            this(token, expiresAt, mustChangePassword, user, false, null, null, null);
+        }
     }
 
     public record MessageResponse(String message) {

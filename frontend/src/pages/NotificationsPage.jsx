@@ -13,6 +13,7 @@ const KIND = {
   TICKET_ASSIGNED: { label: 'Assigned to you', tone: 'info' },
   DAILY_SUMMARY: { label: 'Daily summary', tone: 'ok' },
   ATTENDANCE: { label: 'Attendance', tone: 'warn' },
+  SECURITY: { label: 'Security alert', tone: 'bad' },
 }
 
 /** The signed-in employee's notifications (Step 37). */
