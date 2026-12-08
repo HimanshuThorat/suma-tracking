@@ -52,14 +52,24 @@ public class MailService {
         }
     }
 
+    /**
+     * mode TEST: every email goes to Mailpit, a test inbox on this computer (http://localhost:8025).
+     * Nothing reaches real inboxes, no password is needed. mode REAL: a real email server (Office 365, Gmail, Brevo...).
+     */
     public record Status(boolean ready, boolean enabled, String from, String host, int port, String username,
-                         String configFile, String publicUrl, String problem) {
+                         String configFile, String publicUrl, String problem, String mode, String testInboxUrl) {
+    }
+
+    /** True when mail.mode=test in mail-and-reports.properties. */
+    public boolean testMode() {
+        return "test".equalsIgnoreCase(settings.text("mail.mode", "real"));
     }
 
     public Status status() {
         String password = System.getenv("SUMA_MAIL_PASSWORD");
         boolean enabled = settings.flag("mail.enabled", true);
-        String host = settings.text("mail.host", "");
+        boolean test = testMode();
+        String host = test ? testHost() : settings.text("mail.host", "");
         String from = settings.text("mail.from", "");
         String problem = null;
         if (settings.path() == null) {
@@ -68,11 +78,12 @@ public class MailService {
             problem = "Email is switched off (mail.enabled=false in " + MailSettings.FILE_NAME + ").";
         } else if (host.isBlank() || !EMAIL.matcher(from).matches()) {
             problem = "mail.host or mail.from is empty or wrong in " + MailSettings.FILE_NAME + ".";
-        } else if (password == null || password.isBlank()) {
+        } else if (!test && (password == null || password.isBlank())) {
             problem = "The email password was not typed when the backend was started.";
         }
-        return new Status(problem == null, enabled, from, host, port(), settings.text("mail.username", from),
-                settings.path(), publicUrl(), problem);
+        return new Status(problem == null, enabled, from, host, port(), test ? "" : settings.text("mail.username", from),
+                settings.path(), publicUrl(), problem, test ? "TEST" : "REAL",
+                settings.text("mail.testInboxUrl", "http://localhost:8025"));
     }
 
     public boolean ready() {
@@ -108,6 +119,9 @@ public class MailService {
             return new Result("SENT", "Email sent");
         } catch (Exception e) {
             String why = friendly(e);
+            if (testMode() && why.startsWith("cannot reach")) {
+                why = "the test inbox (Mailpit) is not running. Start Suma Tracking again with scripts\\docker-start.ps1";
+            }
             log.warn("Email '{}' to {} failed: {}", subject, toText, e.toString());
             logRow(kind, toText, subject, attachName, "FAILED", why, sentByUserId);
             return new Result("FAILED", "The email could not be sent: " + why);
@@ -123,11 +137,18 @@ public class MailService {
         JavaMailSenderImpl s = new JavaMailSenderImpl();
         s.setHost(st.host());
         s.setPort(st.port());
-        s.setUsername(st.username());
-        s.setPassword(System.getenv("SUMA_MAIL_PASSWORD"));
         s.setDefaultEncoding("UTF-8");
         Properties p = s.getJavaMailProperties();
         p.put("mail.transport.protocol", "smtp");
+        if ("TEST".equals(st.mode())) {
+            // Mailpit: no user name, no password, no encryption (it only runs on this computer)
+            p.put("mail.smtp.auth", "false");
+            p.put("mail.smtp.connectiontimeout", "10000");
+            p.put("mail.smtp.timeout", "15000");
+            return s;
+        }
+        s.setUsername(st.username());
+        s.setPassword(System.getenv("SUMA_MAIL_PASSWORD"));
         p.put("mail.smtp.auth", "true");
         if (st.port() == 465) {
             p.put("mail.smtp.ssl.enable", "true");
@@ -142,7 +163,13 @@ public class MailService {
     }
 
     private int port() {
-        return settings.number("mail.port", 587, 1, 65535);
+        return testMode() ? settings.number("mail.testPort", 1025, 1, 65535) : settings.number("mail.port", 587, 1, 65535);
+    }
+
+    /** Inside Docker the test inbox is the "mailpit" container; without Docker it is this computer. */
+    private String testHost() {
+        String env = System.getenv("SUMA_MAILPIT_HOST");
+        return settings.text("mail.testHost", env == null || env.isBlank() ? "localhost" : env.trim());
     }
 
     /** The website address used in links inside emails (no slash at the end). */

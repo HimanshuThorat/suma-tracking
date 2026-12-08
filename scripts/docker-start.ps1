@@ -77,5 +77,6 @@ if ($count -eq '0') {
 Remove-Item Env:SUMA_DB_PASSWORD, Env:SUMA_MAIL_PASSWORD -ErrorAction SilentlyContinue
 Write-Host ""
 Write-Host "Suma Tracking is running:  http://localhost:3000" -ForegroundColor Green
+Write-Host "Test inbox (Mailpit):       http://localhost:8025" -ForegroundColor Green
 Write-Host "To stop it:  powershell -ExecutionPolicy Bypass -File scripts\docker-stop.ps1" -ForegroundColor Yellow
 Start-Process "http://localhost:3000"

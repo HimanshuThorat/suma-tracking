@@ -315,8 +315,18 @@ function EmailSetup() {
           <strong>{status.ready ? 'Email is ready.' : 'Email is not ready.'}</strong> {status.problem || ''}
         </div>
       )}
+      {status && status.mode === 'TEST' && (
+        <div className="mail-testmode" role="note">
+          <div>
+            <strong>Test mode.</strong> Emails do not go to real inboxes. Every email (password reset, reports) lands in the
+            test inbox on this computer. To send real emails, set <code>mail.mode=real</code> in the settings file.
+          </div>
+          <a className="btn primary" href={status.testInboxUrl} target="_blank" rel="noreferrer">Open test inbox</a>
+        </div>
+      )}
       {status && (
         <dl className="mail-facts">
+          <div><dt>Mode</dt><dd>{status.mode === 'TEST' ? 'Test (Mailpit, emails stay on this computer)' : 'Real (emails go to real inboxes)'}</dd></div>
           <div><dt>Sends from</dt><dd>{status.from || '\u2014'}</dd></div>
           <div><dt>Email server</dt><dd className="mono">{status.host || '\u2014'}:{status.port}</dd></div>
           <div><dt>Links in emails open</dt><dd className="mono">{status.publicUrl}</dd></div>

@@ -1373,3 +1373,8 @@ td .flag-chips { margin: 0; }
   .rep-spacer { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .idle-pulse, .reset-mail { animation: none !important; } }
+
+/* Step 44: email test mode (Mailpit) */
+.mail-testmode { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: 12px 0; padding: 12px 14px;
+  border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--amber) 55%, var(--line)); background: color-mix(in srgb, var(--amber) 10%, var(--panel)); }
+.mail-testmode > div { flex: 1; min-width: 240px; font-size: 14px; }

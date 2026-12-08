@@ -38,8 +38,15 @@ if (Test-Path $cfg) {
     $line = Select-String -Path $cfg -Pattern '^\s*mail\.username\s*=\s*(.+)$' | Select-Object -First 1
     if ($line) { $from = $line.Matches[0].Groups[1].Value.Trim() }
 }
-$mailPw = [System.Net.NetworkCredential]::new("", (Read-Host "Email password for $from (press Enter to skip email)" -AsSecureString)).Password
-if ($mailPw) { $env:SUMA_MAIL_PASSWORD = $mailPw; Write-Host "     Email is on." -ForegroundColor Green }
+$testMode = (Test-Path $cfg) -and (Select-String -Path $cfg -Pattern '^\s*mail\.mode\s*=\s*test\s*$' -Quiet)
+if ($testMode) {
+    Write-Host "     Email TEST mode: emails go to Mailpit (http://localhost:8025). Start Mailpit with Docker first." -ForegroundColor Green
+    $mailPw = ""
+} else {
+    $mailPw = [System.Net.NetworkCredential]::new("", (Read-Host "Email password for $from (press Enter to skip email)" -AsSecureString)).Password
+}
+if ($testMode) { Remove-Item Env:SUMA_MAIL_PASSWORD -ErrorAction SilentlyContinue }
+elseif ($mailPw) { $env:SUMA_MAIL_PASSWORD = $mailPw; Write-Host "     Email is on." -ForegroundColor Green }
 else { Remove-Item Env:SUMA_MAIL_PASSWORD -ErrorAction SilentlyContinue; Write-Host "     Email is off for this run." -ForegroundColor Yellow }
 
 Write-Host "3/4  Freeing port 8080 (stopping an old backend if one is still running)..." -ForegroundColor Cyan

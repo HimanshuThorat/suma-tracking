@@ -73,6 +73,10 @@ Edit it any time; the backend reads it again within 1 minute.
 
 The email **password** is never written in that file. The start script asks for it (press Enter to skip email).
 
+**Test mode (default):** with `mail.mode=test`, every email (password reset, reports) goes to **Mailpit**,
+a test inbox that runs inside Docker. Open **http://localhost:8025** to read them. No password, no real delivery.
+Set `mail.mode=real` to send to real inboxes through the server in the file.
+
 ## What runs where
 
 | Part | Docker | Kubernetes |

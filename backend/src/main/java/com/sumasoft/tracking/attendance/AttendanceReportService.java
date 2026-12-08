@@ -116,8 +116,8 @@ public class AttendanceReportService {
     public record SendForm(
             @NotBlank @Pattern(regexp = "^(DAILY|MONTHLY)$", message = "Choose daily or monthly") String type,
             @Pattern(regexp = "^\\d{4}-\\d{2}(-\\d{2})?$", message = "Pick a date or a month") String period,
-            @NotNull(message = "Add at least one person in To") @Size(min = 1, max = 50, message = "Add 1 to 50 people in To") List<Long> to,
-            @Size(max = 50) List<Long> cc,
+            @NotNull(message = "Add at least one email in To") @Size(min = 1, max = 50, message = "Add 1 to 50 emails in To") List<String> to,
+            @Size(max = 50) List<String> cc,
             @NotBlank(message = "Write a subject") @Size(max = 200, message = "Subject: at most 200 characters") String subject,
             @Size(max = 3000, message = "Message: at most 3000 characters") String message) {
     }
@@ -142,7 +142,7 @@ public class AttendanceReportService {
         return buildMonthly(month == null ? YearMonth.now(AttendanceService.ZONE) : month, attendance.visibleUsers(me));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CsvFile dailyCsv(LocalDate date) {
         DailyReport r = daily(date);
         audit.record("ATTENDANCE_REPORT_DOWNLOADED", "ATTENDANCE_REPORT", null, null, null, null,
@@ -150,7 +150,7 @@ public class AttendanceReportService {
         return new CsvFile("attendance-daily-" + r.date() + ".csv", dailyCsvBytes(r));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CsvFile monthlyCsv(YearMonth month) {
         MonthlyReport r = monthly(month);
         audit.record("ATTENDANCE_REPORT_DOWNLOADED", "ATTENDANCE_REPORT", null, null, null, null,
@@ -168,21 +168,22 @@ public class AttendanceReportService {
                 like, like);
     }
 
-    /** "Send report": the report is attached by itself; To and Cc must be active people of the tool. */
+    /**
+     * "Send report": the report is attached by itself. To and Cc can be ANY email address (Gmail too),
+     * unless reports.allowedDomains in mail-and-reports.properties limits them. Every send is in the audit log.
+     */
     @Transactional
     public SendResult send(SendForm form) {
         AuthenticatedUser me = require();
         int max = settings.number("reports.maxRecipients", 10, 1, 50);
-        List<Long> toIds = distinct(form.to());
-        List<Long> ccIds = distinct(form.cc());
-        ccIds.removeAll(toIds);
-        if (toIds.size() + ccIds.size() > max) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You can send to at most " + max + " people at a time");
+        List<String> to = cleanEmails(form.to(), "To");
+        List<String> cc = cleanEmails(form.cc(), "Cc");
+        cc.removeAll(to);
+        if (to.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Add at least one email in To");
         }
-        List<String> to = emailsOf(toIds);
-        List<String> cc = emailsOf(ccIds);
-        if (to.size() != toIds.size() || cc.size() != ccIds.size()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Some people are not active users of Suma Tracking");
+        if (to.size() + cc.size() > max) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You can send to at most " + max + " emails at a time");
         }
         Set<Long> scope = attendance.visibleUsers(me);
         String title;
@@ -527,13 +528,37 @@ public class AttendanceReportService {
         return out;
     }
 
-    private static List<Long> distinct(List<Long> ids) {
-        List<Long> out = new ArrayList<>();
-        if (ids != null) {
-            for (Long id : ids) {
-                if (id != null && !out.contains(id)) {
-                    out.add(id);
-                }
+    /** Checks every address; stops with a clear message on a wrong one or a domain that is not allowed. */
+    private List<String> cleanEmails(List<String> raw, String field) {
+        List<String> allowed = new ArrayList<>();
+        for (String d : settings.text("reports.allowedDomains", "").split("[,;]")) {
+            String v = d.trim().toLowerCase(Locale.ROOT);
+            if (v.startsWith("@")) {
+                v = v.substring(1);
+            }
+            if (!v.isEmpty()) {
+                allowed.add(v);
+            }
+        }
+        List<String> out = new ArrayList<>();
+        if (raw == null) {
+            return out;
+        }
+        for (String r : raw) {
+            String e = r == null ? "" : r.trim().toLowerCase(Locale.ROOT);
+            if (e.isEmpty()) {
+                continue;
+            }
+            if (e.length() > 254 || !MailService.EMAIL.matcher(e).matches()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + ": '" + MailService.clip(r, 60) + "' is not a valid email address");
+            }
+            String domain = e.substring(e.indexOf('@') + 1);
+            if (!allowed.isEmpty() && !allowed.contains(domain)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + ": emails to @" + domain
+                        + " are not allowed. Allowed: " + String.join(", ", allowed));
+            }
+            if (!out.contains(e)) {
+                out.add(e);
             }
         }
         return out;

@@ -54,6 +54,12 @@ function Read-MailPassword([string]$Root) {
     $cfg = Join-Path $Root 'config\mail-and-reports.properties'
     $from = 'the sending email'
     if (Test-Path $cfg) {
+        # Step 44: test mode needs no password; emails go to the Mailpit test inbox
+        $mode = Select-String -Path $cfg -Pattern '^\s*mail\.mode\s*=\s*test\s*$' | Select-Object -First 1
+        if ($mode) {
+            Good "Email TEST mode: no password needed. Read every email at http://localhost:8025"
+            return ""
+        }
         $line = Select-String -Path $cfg -Pattern '^\s*mail\.username\s*=\s*(.+)$' | Select-Object -First 1
         if ($line) { $from = $line.Matches[0].Groups[1].Value.Trim() }
     }

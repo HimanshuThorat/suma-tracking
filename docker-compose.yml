@@ -36,6 +36,8 @@ services:
       # Step 43: email. The settings are in config/mail-and-reports.properties; the password is typed at start.
       SUMA_CONFIG_FILE: /app/config/mail-and-reports.properties
       SUMA_MAIL_PASSWORD: ${SUMA_MAIL_PASSWORD:-}
+      # Step 44: in test mode (mail.mode=test) every email goes to the Mailpit test inbox below
+      SUMA_MAILPIT_HOST: mailpit
       # Used only once, by the start script, to give the first Super Admin a temporary password
       SUMA_BOOTSTRAP_ADMIN_EMAIL: ${SUMA_BOOTSTRAP_ADMIN_EMAIL:-}
       SUMA_BOOTSTRAP_ADMIN_PASSWORD: ${SUMA_BOOTSTRAP_ADMIN_PASSWORD:-}
@@ -45,6 +47,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  # Step 44: Mailpit, a test inbox. With mail.mode=test in config/mail-and-reports.properties,
+  # every email (password reset, reports) lands here instead of real inboxes.
+  # Open http://localhost:8025 to read them. It keeps the last 500 emails.
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    environment:
+      MP_MAX_MESSAGES: "500"
+      TZ: Asia/Kolkata
+    ports:
+      - "127.0.0.1:8025:8025"   # the test inbox page
+      - "127.0.0.1:1025:1025"   # for a backend started without Docker (start-backend.ps1)
     restart: unless-stopped
 
   frontend:

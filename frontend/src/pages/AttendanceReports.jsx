@@ -193,7 +193,7 @@ function SendReportMail({ type, period, title, fileName, onClose, onSent }) {
 
   async function send() {
     const errs = {}
-    if (!to.length) errs.to = 'Add at least one person in To.'
+    if (!to.length) errs.to = 'Add at least one email in To. Type an email and press Enter.'
     if (!subject.trim()) errs.subject = 'Write a subject.'
     if (subject.length > 200) errs.subject = 'Subject: at most 200 characters.'
     if (message.length > 3000) errs.message = 'Message: at most 3000 characters.'
@@ -202,7 +202,7 @@ function SendReportMail({ type, period, title, fileName, onClose, onSent }) {
     setBusy(true)
     setError('')
     try {
-      const res = await api.reportSend({ type, period, to: to.map((p) => p.userId), cc: cc.map((p) => p.userId), subject: subject.trim(), message })
+      const res = await api.reportSend({ type, period, to: to.map((p) => p.email), cc: cc.map((p) => p.email), subject: subject.trim(), message })
       if (res.status === 'SENT') onSent(`Report sent to ${res.to.join(', ')}`)
       else setError(res.message)
     } catch (e) {
@@ -252,35 +252,58 @@ function SendReportMail({ type, period, title, fileName, onClose, onSent }) {
   )
 }
 
-/** Type a name or email; pick from the list. Shows "Name <email>" chips. */
+const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/
+
+/**
+ * Like a normal mail app: type ANY email (Gmail too) and press Enter, comma or space,
+ * or type a name and pick a Suma Tracking user from the list. Shows "Name (email)" chips.
+ */
 function PeopleField({ label, people, onChange, error, extra, autoFocus }) {
   const [q, setQ] = useState('')
   const [list, setList] = useState([])
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
+  const [typedError, setTypedError] = useState('')
   const inputRef = useRef(null)
+  const has = (email) => people.some((x) => x.email.toLowerCase() === email.toLowerCase())
 
   useEffect(() => {
-    if (!open) return undefined
+    if (!open || !q.trim() || q.includes('@') && EMAIL_RE.test(q.trim())) { setList([]); return undefined }
     let alive = true
     const t = setTimeout(() => {
-      api.reportRecipients(q.trim()).then((r) => { if (alive) { setList((r || []).filter((p) => !people.some((x) => x.userId === p.userId))); setActive(0) } }).catch(() => {})
+      api.reportRecipients(q.trim()).then((r) => { if (alive) { setList((r || []).filter((p) => !has(p.email))); setActive(0) } }).catch(() => {})
     }, 180)
     return () => { alive = false; clearTimeout(t) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, open, people])
 
   function add(p) {
-    onChange([...people, p])
+    if (!has(p.email)) onChange([...people, { email: p.email.toLowerCase(), fullName: p.fullName || '' }])
     setQ('')
     setActive(0)
+    setTypedError('')
     inputRef.current?.focus()
+  }
+
+  /** Adds what was typed, when it is an email address. Returns true when added. */
+  function addTyped() {
+    const v = q.trim().replace(/[,;]+$/, '')
+    if (!v) return false
+    if (!EMAIL_RE.test(v)) { setTypedError(`"${v.slice(0, 60)}" is not a full email address, for example name@gmail.com`); return false }
+    add({ email: v, fullName: '' })
+    return true
   }
 
   function onKey(e) {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, list.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
-    else if (e.key === 'Enter' && open && list[active]) { e.preventDefault(); add(list[active]) }
-    else if (e.key === 'Backspace' && !q && people.length) onChange(people.slice(0, -1))
+    else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (!q.includes('@') && open && list[active]) add(list[active])
+      else if (!addTyped()) setOpen(false)
+    } else if ((e.key === ',' || e.key === ';' || e.key === ' ' || e.key === 'Tab') && q.trim()) {
+      if (EMAIL_RE.test(q.trim())) { e.preventDefault(); addTyped() }
+    } else if (e.key === 'Backspace' && !q && people.length) onChange(people.slice(0, -1))
   }
 
   return (
@@ -289,20 +312,21 @@ function PeopleField({ label, people, onChange, error, extra, autoFocus }) {
         <span className="mail-label">{label}</span>
         <div className="mail-chips">
           {people.map((p) => (
-            <span key={p.userId} className="mail-chip" title={p.email}>
-              {p.fullName} <span className="muted">({p.email})</span>
-              <button type="button" aria-label={`Remove ${p.fullName}`} onClick={() => onChange(people.filter((x) => x.userId !== p.userId))}>{'\u00d7'}</button>
+            <span key={p.email} className="mail-chip" title={p.email}>
+              {p.fullName ? <>{p.fullName} <span className="muted">({p.email})</span></> : p.email}
+              <button type="button" aria-label={`Remove ${p.email}`} onClick={() => onChange(people.filter((x) => x.email !== p.email))}>{'\u00d7'}</button>
             </span>
           ))}
-          <input ref={inputRef} className="mail-input" value={q} placeholder={people.length ? '' : 'Type a name or email'} aria-label={label} autoFocus={autoFocus}
-            role="combobox" aria-expanded={open && list.length > 0} aria-autocomplete="list" maxLength={60}
-            onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onKeyDown={onKey} />
+          <input ref={inputRef} className="mail-input" value={q} placeholder={people.length ? '' : 'Type any email (Gmail too) and press Enter, or type a name'} aria-label={label} autoFocus={autoFocus}
+            role="combobox" aria-expanded={open && list.length > 0} aria-autocomplete="list" maxLength={254}
+            onChange={(e) => { setQ(e.target.value); setOpen(true); setTypedError('') }} onFocus={() => setOpen(true)}
+            onBlur={() => { setTimeout(() => setOpen(false), 150); if (q.trim() && EMAIL_RE.test(q.trim())) addTyped() }} onKeyDown={onKey} />
         </div>
         {extra}
         {open && list.length > 0 && (
           <ul className="mail-suggest" role="listbox">
             {list.map((p, i) => (
-              <li key={p.userId} role="option" aria-selected={i === active} className={i === active ? 'on' : ''}
+              <li key={p.email} role="option" aria-selected={i === active} className={i === active ? 'on' : ''}
                 onMouseDown={(e) => { e.preventDefault(); add(p) }}>
                 <span className="mail-avatar" aria-hidden="true">{p.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
                 <span><strong>{p.fullName}</strong><span className="muted small block">{p.email} {'\u00b7'} {p.roleName}</span></span>
@@ -311,7 +335,7 @@ function PeopleField({ label, people, onChange, error, extra, autoFocus }) {
           </ul>
         )}
       </div>
-      {error && <small className="field-error mail-err" role="alert">{'\u26a0 '}{error}</small>}
+      {(typedError || error) && <small className="field-error mail-err" role="alert">{'\u26a0 '}{typedError || error}</small>}
     </>
   )
 }
