@@ -26,3 +26,31 @@ export function saveDeviceToken(email, token) {
     /* private window: the device is simply new next time */
   }
 }
+
+// Step 46: the internet (public) IP address of this network, asked from api.ipify.org when the login page opens.
+// Inside an office every computer shares one internet IP; at home it is the home connection's IP.
+// It is only shown to the Super Admin ("reported by the browser"); the server never trusts it for access.
+let ipPromise = null
+
+export function internetIp() {
+  if (!ipPromise) {
+    ipPromise = (async () => {
+      try {
+        const ctl = new AbortController()
+        const t = setTimeout(() => ctl.abort(), 2500)
+        const r = await fetch('https://api.ipify.org?format=json', { signal: ctl.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })
+        clearTimeout(t)
+        const j = await r.json()
+        return typeof j.ip === 'string' && /^[0-9a-fA-F:.]{3,45}$/.test(j.ip) ? j.ip : null
+      } catch {
+        return null
+      }
+    })()
+  }
+  return ipPromise
+}
+
+/** Waits at most `ms` for the internet IP, so signing in is never slowed down much. */
+export function internetIpWithin(ms = 1200) {
+  return Promise.race([internetIp(), new Promise((res) => setTimeout(() => res(null), ms))])
+}

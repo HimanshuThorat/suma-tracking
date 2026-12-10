@@ -140,9 +140,9 @@ export const api = {
   closeAttendanceDay: (dayId, punchOutTime, note) =>
     request('POST', `/api/attendance/days/${dayId}/close`, { body: { punchOutTime, note } }),
   // Login
-  login: (email, password, deviceToken) => request('POST', '/api/auth/login', { body: { email, password, deviceToken: deviceToken || null } }),
+  login: (email, password, deviceToken, reportedIp) => request('POST', '/api/auth/login', { body: { email, password, deviceToken: deviceToken || null, reportedIp: reportedIp || null } }),
   // Step 45: the email code for a sign-in from a new device
-  verifyDeviceCode: (challenge, code) => request('POST', '/api/auth/device/verify', { body: { challenge, code } }),
+  verifyDeviceCode: (challenge, code, reportedIp) => request('POST', '/api/auth/device/verify', { body: { challenge, code, reportedIp: reportedIp || null } }),
   resendDeviceCode: (challenge) => request('POST', '/api/auth/device/resend', { body: { challenge } }),
   // Step 45: Login & Device Security
   secSummary: () => request('GET', '/api/security/summary'),
@@ -154,6 +154,11 @@ export const api = {
   secEndSessions: (userId) => request('POST', `/api/security/users/${userId}/end-sessions`),
   secReview: (id, note) => request('POST', `/api/security/alerts/${id}/review`, { body: { note } }),
   secSwitches: (body) => request('PUT', '/api/security/switches', { body }),
+  // Step 46: permanent delete and clean-up (Super Admin)
+  secStorage: () => request('GET', '/api/security/storage'),
+  secDeleteDevice: (id) => request('DELETE', `/api/security/devices/${id}`),
+  secDeleteAlert: (id) => request('DELETE', `/api/security/alerts/${id}`),
+  secCleanup: (what, olderThanDays) => request('POST', '/api/security/cleanup', { body: { what, olderThanDays } }),
   logout: () => request('POST', '/api/auth/logout'),
   me: () => request('GET', '/api/auth/me'),
   changePassword: (currentPassword, newPassword) =>

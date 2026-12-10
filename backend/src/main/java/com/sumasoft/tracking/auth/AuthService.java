@@ -80,31 +80,32 @@ public class AuthService {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         String password = request.password();
         String deviceToken = request.deviceToken();
+        String reportedIp = DeviceSecurityService.cleanReportedIp(request.reportedIp());
 
         AppUser user = userRepository.findByEmailIgnoreCase(email).orElse(null);
         if (user == null) {
             spendTime(password);
-            failed(null, email, "LOGIN_FAILED", ipAddress, userAgent, now, deviceToken);
+            failed(null, email, "LOGIN_FAILED", ipAddress, userAgent, now, deviceToken, reportedIp);
             throw loginFailed();
         }
         if (user.isLocked(now)) {
-            failed(user, email, "LOGIN_LOCKED", ipAddress, userAgent, now, deviceToken);
+            failed(user, email, "LOGIN_LOCKED", ipAddress, userAgent, now, deviceToken, reportedIp);
             throw loginFailed();
         }
         if (!"ACTIVE".equals(user.getStatus())) {
             spendTime(password);
-            failed(user, email, "LOGIN_INACTIVE", ipAddress, userAgent, now, deviceToken);
+            failed(user, email, "LOGIN_INACTIVE", ipAddress, userAgent, now, deviceToken, reportedIp);
             throw loginFailed();
         }
         if (!user.hasPassword()) {
             spendTime(password);
-            failed(user, email, "LOGIN_NO_PASSWORD", ipAddress, userAgent, now, deviceToken);
+            failed(user, email, "LOGIN_NO_PASSWORD", ipAddress, userAgent, now, deviceToken, reportedIp);
             throw loginFailed();
         }
         if (AuthSupport.tooLongForBcrypt(password) || !passwordEncoder.matches(password, user.getPasswordHash())) {
             boolean lockedNow = user.recordFailedLogin(now, MAX_FAILED_ATTEMPTS, LOCK_TIME);
             userRepository.save(user);
-            failed(user, email, lockedNow ? "LOGIN_LOCKED" : "LOGIN_FAILED", ipAddress, userAgent, now, deviceToken);
+            failed(user, email, lockedNow ? "LOGIN_LOCKED" : "LOGIN_FAILED", ipAddress, userAgent, now, deviceToken, reportedIp);
             throw loginFailed();
         }
 
@@ -112,44 +113,46 @@ public class AuthService {
         userRepository.save(user);
 
         // Step 45: is this a trusted device, a new one (maybe needing a code from email), or a blocked one?
-        DeviceSecurityService.Gate gate = devices.gate(user.getId(), user.getEmail(), user.getFullName(), deviceToken, ipAddress, userAgent);
+        DeviceSecurityService.Gate gate = devices.gate(user.getId(), user.getEmail(), user.getFullName(), deviceToken, ipAddress, userAgent, reportedIp);
         if (gate.blocked()) {
-            devices.logAttempt(user.getId(), email, "LOGIN_FAILED", ipAddress, userAgent, now, gate.deviceId(), "REVOKED");
+            devices.logAttempt(user.getId(), email, "LOGIN_FAILED", ipAddress, userAgent, now, gate.deviceId(), "REVOKED", reportedIp);
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, gate.message());
         }
         if (gate.otp()) {
             return new LoginResponse(null, null, false, null, true, gate.challenge(), gate.maskedEmail(), null);
         }
-        return startSession(user, email, ipAddress, userAgent, now, gate.deviceId(), gate.trust(), gate.newDeviceToken());
+        return startSession(user, email, ipAddress, userAgent, now, gate.deviceId(), gate.trust(), gate.newDeviceToken(), reportedIp);
     }
 
     /** Step 45: the right code from the email was typed: the device is now trusted and the sign-in finishes. */
     @Transactional(noRollbackFor = ResponseStatusException.class)
-    public LoginResponse verifyDeviceCode(String challenge, String code, String ipAddress, String userAgent) {
-        DeviceSecurityService.Verified v = devices.verify(challenge, code, ipAddress, userAgent);
+    public LoginResponse verifyDeviceCode(String challenge, String code, String ipAddress, String userAgent, String reportedIpRaw) {
+        String reportedIp = DeviceSecurityService.cleanReportedIp(reportedIpRaw);
+        DeviceSecurityService.Verified v = devices.verify(challenge, code, ipAddress, userAgent, reportedIp);
         AppUser user = userRepository.findById(v.userId()).orElseThrow(AuthService::loginFailed);
         if (!"ACTIVE".equals(user.getStatus())) {
             throw loginFailed();
         }
-        return startSession(user, user.getEmail(), ipAddress, userAgent, Instant.now(), v.deviceId(), "TRUSTED", v.newDeviceToken());
+        return startSession(user, user.getEmail(), ipAddress, userAgent, Instant.now(), v.deviceId(), "TRUSTED", v.newDeviceToken(), reportedIp);
     }
 
     private LoginResponse startSession(AppUser user, String email, String ipAddress, String userAgent, Instant now,
-                                       Long deviceId, String trust, String newDeviceToken) {
+                                       Long deviceId, String trust, String newDeviceToken, String reportedIp) {
         String token = AuthSupport.newToken();
         UserSession session = sessionRepository.save(
                 UserSession.start(user, AuthSupport.sha256Hex(token), now, SESSION_MAX_LIFE, ipAddress, userAgent));
         sessionRepository.flush();
         devices.bindSession(session.getId(), deviceId);
-        devices.logAttempt(user.getId(), email, "LOGIN_SUCCESS", ipAddress, userAgent, now, deviceId, trust);
+        devices.logAttempt(user.getId(), email, "LOGIN_SUCCESS", ipAddress, userAgent, now, deviceId, trust, reportedIp);
         return new LoginResponse(token, session.getExpiresAt(), user.isMustChangePassword(), MeResponse.from(user),
                 false, null, null, newDeviceToken);
     }
 
     /** A failed sign-in: saved with its device details, and checked for many failures in a short time. */
-    private void failed(AppUser user, String email, String event, String ip, String userAgent, Instant now, String deviceToken) {
+    private void failed(AppUser user, String email, String event, String ip, String userAgent, Instant now, String deviceToken,
+                        String reportedIp) {
         Object[] d = devices.deviceOf(user == null ? null : user.getId(), deviceToken);
-        devices.logAttempt(user == null ? null : user.getId(), email, event, ip, userAgent, now, (Long) d[0], (String) d[1]);
+        devices.logAttempt(user == null ? null : user.getId(), email, event, ip, userAgent, now, (Long) d[0], (String) d[1], reportedIp);
         devices.failedCheck(user == null ? null : user.getId(), email, ip);
     }
 

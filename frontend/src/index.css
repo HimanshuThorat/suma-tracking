@@ -1507,3 +1507,44 @@ button.sec-tile { cursor: pointer; } button.sec-tile:hover { border-color: var(-
 @media (prefers-reduced-motion: reduce) { .sec *, .sec *::before { animation: none !important; } }
 .sec .sec-dev.ok, .sec .sec-dev.warn, .sec .sec-dev.bad { color: var(--t-text); }
 .sec-table td:nth-child(4) { min-width: 150px; }
+
+/* ===================== Step 46: Login Security - clearer navigation, filters, groups, clean-up ===================== */
+.sec-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.sec-nav button { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 14px; border-radius: 10px; cursor: pointer;
+  background: var(--t-panel); border: 1px solid var(--t-line); color: var(--t-text); font-family: var(--t-mono); }
+.sec-nav button b { font-size: 14px; }
+.sec-nav button small { font-size: 11px; color: var(--t-dim); }
+.sec-nav button:hover { border-color: rgba(57,255,156,.5); }
+.sec-nav button.on { border-color: var(--t-ok); background: rgba(57,255,156,.12); box-shadow: 0 0 0 1px var(--t-ok), 0 0 18px rgba(57,255,156,.18); }
+.sec-nav button.on b { color: var(--t-ok); }
+.sec-nav button:focus-visible, .sec-chips button:focus-visible { outline: 2px solid var(--t-cyan); outline-offset: 2px; }
+.sec-toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.sec-toolbar .search { flex: 1; min-width: 200px; height: 36px; padding: 0 12px; }
+.sec-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sec-chips-label { font-size: 11px; color: var(--t-dim); text-transform: uppercase; letter-spacing: .08em; margin-right: 2px; }
+.sec-chips button { cursor: pointer; padding: 7px 12px; border-radius: 8px; font: 600 12.5px var(--t-mono); background: var(--t-panel); color: var(--t-text); border: 1px solid var(--t-line); }
+.sec-chips button:hover { border-color: rgba(57,255,156,.5); color: #EFFFF6; }
+.sec-chips button.on { background: var(--t-ok); color: #03140C; border-color: var(--t-ok); }
+.sec-sort { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--t-dim); text-transform: uppercase; letter-spacing: .08em; }
+.sec select { height: 34px; padding: 0 8px; border-radius: 8px; background: var(--t-panel); color: var(--t-text); border: 1px solid var(--t-line); font-family: var(--t-mono); text-transform: none; letter-spacing: 0; }
+.sec-count { margin: -4px 0 0; font-size: 12px; color: var(--t-dim); }
+.sec .linklike { color: var(--t-cyan); }
+.sec-note { margin: 0; padding: 10px 14px; border: 1px dashed rgba(255,197,71,.55); border-radius: 10px; background: rgba(255,197,71,.06); font-size: 12.5px; line-height: 1.55; color: var(--t-text); }
+.sec-note b { color: var(--t-warn); }
+.sec-ip { display: flex; flex-direction: column; gap: 2px; font-size: 12px; white-space: nowrap; }
+.sec-ip em { display: inline-block; width: 62px; font-style: normal; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--t-dim); }
+.sec-ip code { font-family: var(--t-mono); color: var(--t-cyan); background: none; padding: 0; }
+.sec-group { display: flex; flex-direction: column; gap: 10px; padding-bottom: 6px; }
+.sec-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 0 4px; border-bottom: 1px solid var(--t-line); }
+.sec-group-head strong { color: #EFFFF6; font-size: 15px; }
+.sec-group-head .btn { margin-left: auto; }
+.sec .btn.warnbtn { border-color: var(--t-warn); color: var(--t-warn); }
+.sec .btn.warnbtn:hover:not(:disabled) { background: rgba(255,197,71,.12); }
+.sec-confirm { border: 1px solid var(--t-bad); background: rgba(255,84,112,.07); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.sec-confirm p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--t-text); }
+.sec-clean { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.sec-clean article { background: var(--t-panel); border: 1px solid var(--t-line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sec-clean h3 { margin: 0; font-size: 15px; }
+.sec-clean p { margin: 0; }
+.sec-clean-count { font-size: 13px; color: var(--t-cyan); }
+.sec-clean .sec-actions { margin-top: auto; align-items: center; justify-content: space-between; }

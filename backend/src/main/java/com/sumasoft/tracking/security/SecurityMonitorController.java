@@ -2,10 +2,13 @@ package com.sumasoft.tracking.security;
 
 import com.sumasoft.tracking.security.SecurityMonitorService.Activity;
 import com.sumasoft.tracking.security.SecurityMonitorService.Alert;
+import com.sumasoft.tracking.security.SecurityMonitorService.CleanupForm;
 import com.sumasoft.tracking.security.SecurityMonitorService.Device;
+import com.sumasoft.tracking.security.SecurityMonitorService.Storage;
 import com.sumasoft.tracking.security.SecurityMonitorService.Summary;
 import com.sumasoft.tracking.security.SecurityMonitorService.SwitchForm;
 import jakarta.validation.constraints.Size;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,6 +32,11 @@ import java.util.Map;
  *   POST /api/security/users/{id}/end-sessions
  *   POST /api/security/alerts/{id}/review    {note}
  *   PUT  /api/security/switches              {newDeviceOtp, geoLookup}
+ * Step 46 (Super Admin, permanent):
+ *   GET    /api/security/storage
+ *   DELETE /api/security/devices/{id}
+ *   DELETE /api/security/alerts/{id}
+ *   POST   /api/security/cleanup             {what: HISTORY|CLOSED_ALERTS|ENDED_SESSIONS|REVOKED_DEVICES, olderThanDays}
  */
 @RestController
 @RequestMapping("/api/security")
@@ -90,5 +98,25 @@ public class SecurityMonitorController {
     @PutMapping("/switches")
     public Summary switches(@RequestBody SwitchForm form) {
         return service.switches(form);
+    }
+
+    @GetMapping("/storage")
+    public Storage storage() {
+        return service.storage();
+    }
+
+    @DeleteMapping("/devices/{id}")
+    public Map<String, Object> deleteDevice(@PathVariable long id) {
+        return service.deleteDevice(id);
+    }
+
+    @DeleteMapping("/alerts/{id}")
+    public Map<String, Object> deleteAlert(@PathVariable long id) {
+        return service.deleteAlert(id);
+    }
+
+    @PostMapping("/cleanup")
+    public Map<String, Object> cleanup(@RequestBody CleanupForm form) {
+        return service.cleanup(form);
     }
 }

@@ -57,13 +57,13 @@ public class SecurityMonitorService {
 
     public record Activity(long id, Instant at, String event, Long userId, String employee, String employeeCode, String email,
                            String ip, String location, String deviceType, String os, String browser, String browserVersion,
-                           String trust, Long deviceId) {
+                           String trust, Long deviceId, String reportedIp) {
     }
 
     public record Device(long id, long userId, String employee, String employeeCode, String email, String label, String browser,
                          String os, String deviceType, String firstIp, String lastIp, String lastLocation, Instant firstSeenAt,
                          Instant lastSeenAt, String status, String trustedBy, Instant revokedAt, String revokedBy,
-                         String revokeReason, long activeSessions, long logins) {
+                         String revokeReason, long activeSessions, long logins, String lastReportedIp) {
     }
 
     public record Alert(long id, Instant at, String kind, String detail, String ip, Long userId, String employee, String email,
@@ -71,6 +71,15 @@ public class SecurityMonitorService {
     }
 
     public record SwitchForm(Boolean newDeviceOtp, Boolean geoLookup) {
+    }
+
+    /** How much is stored, for the Clean up tab. */
+    public record Storage(long historyRows, Instant historyOldest, long historyOlderThan30, long alertsOpen, long alertsClosed,
+                          long devicesTotal, long devicesRevoked, long sessionsEnded) {
+    }
+
+    /** what: HISTORY, CLOSED_ALERTS, ENDED_SESSIONS or REVOKED_DEVICES. olderThanDays: HISTORY at least 30. */
+    public record CleanupForm(String what, Integer olderThanDays) {
     }
 
     // ============================================================== reading
@@ -98,7 +107,7 @@ public class SecurityMonitorService {
     public List<Activity> activity(Long afterId, String filter, String q, int limit) {
         view();
         StringBuilder sql = new StringBuilder("SELECT h.id, h.created_at, h.event, h.user_id, u.full_name, u.employee_code, "
-                + "h.email_attempted, h.ip_address, h.location, h.device_type, h.os, h.browser, h.browser_version, h.device_trust, h.device_id "
+                + "h.email_attempted, h.ip_address, h.location, h.device_type, h.os, h.browser, h.browser_version, h.device_trust, h.device_id, h.reported_ip "
                 + "FROM login_history h LEFT JOIN users u ON u.id = h.user_id WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
         if (afterId != null) {
@@ -114,7 +123,9 @@ public class SecurityMonitorService {
         }
         if (q != null && !q.isBlank()) {
             String like = "%" + q.trim().toLowerCase(Locale.ROOT).replace("%", "").replace("_", "") + "%";
-            sql.append(" AND (lower(h.email_attempted) LIKE ? OR lower(coalesce(u.full_name,'')) LIKE ? OR coalesce(h.ip_address,'') LIKE ?)");
+            sql.append(" AND (lower(h.email_attempted) LIKE ? OR lower(coalesce(u.full_name,'')) LIKE ? OR coalesce(h.ip_address,'') LIKE ? "
+                    + "OR coalesce(h.reported_ip,'') LIKE ?)");
+            args.add(like);
             args.add(like);
             args.add(like);
             args.add(like);
@@ -125,7 +136,7 @@ public class SecurityMonitorService {
                 (Long) rs.getObject("user_id", Long.class), rs.getString("full_name"), rs.getString("employee_code"),
                 rs.getString("email_attempted"), rs.getString("ip_address"), rs.getString("location"), rs.getString("device_type"),
                 rs.getString("os"), rs.getString("browser"), rs.getString("browser_version"), rs.getString("device_trust"),
-                (Long) rs.getObject("device_id", Long.class)), args.toArray());
+                (Long) rs.getObject("device_id", Long.class), rs.getString("reported_ip")), args.toArray());
     }
 
     @Transactional(readOnly = true)
@@ -142,7 +153,9 @@ public class SecurityMonitorService {
         }
         if (q != null && !q.isBlank()) {
             String like = "%" + q.trim().toLowerCase(Locale.ROOT).replace("%", "").replace("_", "") + "%";
-            sql.append(" AND (lower(u.full_name) LIKE ? OR lower(u.email) LIKE ? OR coalesce(d.last_ip,'') LIKE ?)");
+            sql.append(" AND (lower(u.full_name) LIKE ? OR lower(u.email) LIKE ? OR coalesce(d.last_ip,'') LIKE ? "
+                    + "OR coalesce(d.last_reported_ip,'') LIKE ?)");
+            args.add(like);
             args.add(like);
             args.add(like);
             args.add(like);
@@ -153,7 +166,8 @@ public class SecurityMonitorService {
                 rs.getString("device_type"), rs.getString("first_ip"), rs.getString("last_ip"), rs.getString("last_location"),
                 ts(rs.getTimestamp("first_seen_at")), ts(rs.getTimestamp("last_seen_at")), rs.getString("status"),
                 rs.getString("trusted_by"), ts(rs.getTimestamp("revoked_at")), rs.getString("revoked_by_name"),
-                rs.getString("revoke_reason"), rs.getLong("active_sessions"), rs.getLong("logins")), args.toArray());
+                rs.getString("revoke_reason"), rs.getLong("active_sessions"), rs.getLong("logins"), rs.getString("last_reported_ip")),
+                args.toArray());
     }
 
     @Transactional(readOnly = true)
@@ -254,6 +268,105 @@ public class SecurityMonitorService {
         }
         audit.record("SECURITY_SWITCHES_CHANGED", "SYSTEM_SETTINGS", null, null, null, null, after);
         return summary();
+    }
+
+    // ============================================================== permanent delete / clean up (Super Admin, Step 46)
+
+    @Transactional(readOnly = true)
+    public Storage storage() {
+        manage();
+        Timestamp oldest = jdbc.queryForObject("SELECT MIN(created_at) FROM login_history", Timestamp.class);
+        return new Storage(
+                count("SELECT COUNT(*) FROM login_history"), ts(oldest),
+                count("SELECT COUNT(*) FROM login_history WHERE created_at < now() - interval '30 days'"),
+                count("SELECT COUNT(*) FROM security_alerts WHERE reviewed_at IS NULL"),
+                count("SELECT COUNT(*) FROM security_alerts WHERE reviewed_at IS NOT NULL"),
+                count("SELECT COUNT(*) FROM security_devices"),
+                count("SELECT COUNT(*) FROM security_devices WHERE status = 'REVOKED'"),
+                count("SELECT COUNT(*) FROM user_sessions WHERE revoked_at IS NOT NULL OR expires_at < now()"));
+    }
+
+    /** Deletes one device for ever. Its open sessions end first. Its next sign-in counts as a new device. */
+    @Transactional
+    public Map<String, Object> deleteDevice(long deviceId) {
+        AuthenticatedUser me = manage();
+        Map<String, Object> d = device(deviceId);
+        long owner = ((Number) d.get("user_id")).longValue();
+        Long mine = jdbc.queryForObject("SELECT COUNT(*) FROM user_sessions WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL "
+                + "AND expires_at > now()", Long.class, deviceId, me.userId());
+        if (owner == me.userId() && mine != null && mine > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This is the device you are using now. Sign out from it first.");
+        }
+        int ended = jdbc.update("UPDATE user_sessions SET revoked_at = now() WHERE device_id = ? AND revoked_at IS NULL", deviceId);
+        jdbc.update("DELETE FROM security_devices WHERE id = ?", deviceId);
+        audit.record("SECURITY_DEVICE_DELETED", "SECURITY_DEVICE", deviceId, null, null, Map.of("status", d.get("status"), "userId", owner),
+                Map.of("deleted", true, "sessionsEnded", ended));
+        return message("Device deleted for ever." + (ended == 0 ? "" : " " + ended + (ended == 1 ? " session was" : " sessions were") + " ended."),
+                ended);
+    }
+
+    /** Deletes one alert for ever (open or closed). */
+    @Transactional
+    public Map<String, Object> deleteAlert(long alertId) {
+        manage();
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT kind, reviewed_at FROM security_alerts WHERE id = ?", alertId);
+        if (rows.isEmpty()) {
+            throw AccessService.notFound("Alert not found");
+        }
+        jdbc.update("DELETE FROM security_alerts WHERE id = ?", alertId);
+        audit.record("SECURITY_ALERT_DELETED", "SECURITY_ALERT", alertId, null, null,
+                Map.of("kind", rows.get(0).get("kind"), "closed", rows.get(0).get("reviewed_at") != null), Map.of("deleted", true));
+        return message("Alert deleted.", 1);
+    }
+
+    /** Deletes many old records at once. Every clean-up is written to the audit log (which itself is never deleted). */
+    @Transactional
+    public Map<String, Object> cleanup(CleanupForm form) {
+        manage();
+        String what = form == null || form.what() == null ? "" : form.what().trim().toUpperCase(Locale.ROOT);
+        int days = form == null || form.olderThanDays() == null ? 0 : form.olderThanDays();
+        if (days < 0 || days > 3650) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a number of days between 0 and 3650");
+        }
+        int n;
+        String text;
+        switch (what) {
+            case "HISTORY" -> {
+                if (days < 30) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Sign-in history of the last 30 days is always kept. Choose 30 days or more.");
+                }
+                jdbc.queryForObject("SELECT set_config('suma.history_cleanup', 'on', true)", String.class);
+                n = jdbc.update("DELETE FROM login_history WHERE created_at < now() - make_interval(days => ?)", days);
+                jdbc.queryForObject("SELECT set_config('suma.history_cleanup', 'off', true)", String.class);
+                text = n + " sign-in records older than " + days + " days were deleted.";
+            }
+            case "CLOSED_ALERTS" -> {
+                n = jdbc.update("DELETE FROM security_alerts WHERE reviewed_at IS NOT NULL AND created_at < now() - make_interval(days => ?)", days);
+                text = n + " closed alerts were deleted.";
+            }
+            case "ENDED_SESSIONS" -> {
+                n = jdbc.update("DELETE FROM user_sessions WHERE (revoked_at IS NOT NULL OR expires_at < now()) "
+                        + "AND created_at < now() - make_interval(days => ?)", days);
+                text = n + " ended sessions were deleted.";
+            }
+            case "REVOKED_DEVICES" -> {
+                jdbc.update("UPDATE user_sessions SET revoked_at = now() WHERE revoked_at IS NULL AND device_id IN "
+                        + "(SELECT id FROM security_devices WHERE status = 'REVOKED')");
+                n = jdbc.update("DELETE FROM security_devices WHERE status = 'REVOKED' AND coalesce(revoked_at, last_seen_at) < now() - make_interval(days => ?)", days);
+                text = n + " revoked devices were deleted.";
+            }
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown clean-up");
+        }
+        audit.record("SECURITY_CLEANUP", "SYSTEM_SETTINGS", null, null, null, null, Map.of("what", what, "olderThanDays", days, "deleted", n));
+        return message(text, n);
+    }
+
+    private static Map<String, Object> message(String text, int count) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("deleted", count);
+        out.put("message", text);
+        return out;
     }
 
     // ============================================================== helpers

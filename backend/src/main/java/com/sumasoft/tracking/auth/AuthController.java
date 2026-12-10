@@ -51,7 +51,7 @@ public class AuthController {
     @PostMapping("/auth/device/verify")
     public LoginResponse verifyDevice(@Valid @RequestBody DeviceCodeRequest request, HttpServletRequest http) {
         return authService.verifyDeviceCode(request.challenge(), request.code(), AttendanceService.clientIp(http),
-                http.getHeader(HttpHeaders.USER_AGENT));
+                http.getHeader(HttpHeaders.USER_AGENT), request.reportedIp());
     }
 
     /** Step 45: send a new code (at most 3 times, 30 seconds apart). */

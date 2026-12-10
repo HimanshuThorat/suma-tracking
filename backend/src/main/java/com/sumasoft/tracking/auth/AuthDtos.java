@@ -28,14 +28,18 @@ public final class AuthDtos {
 
             /** Step 45: the trusted-device token this browser got at an earlier sign-in (may be empty). */
             @Size(max = 100, message = "Device token is too long")
-            String deviceToken
+            String deviceToken,
+
+            /** Step 46: the internet IP address the browser found for itself (only shown, never trusted). */
+            @Size(max = 60) String reportedIp
     ) {
     }
 
     /** Step 45: the 6-digit code from the email, for a sign-in from a new device. */
     public record DeviceCodeRequest(
             @NotBlank(message = "This sign-in has expired. Sign in again.") @Size(max = 100) String challenge,
-            @Size(max = 10) String code
+            @Size(max = 10) String code,
+            @Size(max = 60) String reportedIp
     ) {
     }
 

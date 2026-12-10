@@ -46,6 +46,8 @@ public class DeviceSecurityService {
     private static final Logger log = LoggerFactory.getLogger(DeviceSecurityService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
     static final int OTP_MINUTES = 10;
+    /** Running inside Docker / Kubernetes (set in docker-compose.yml and k8s). */
+    private static final boolean DOCKER = "true".equalsIgnoreCase(System.getenv("SUMA_TRUST_PROXY"));
     static final int OTP_MAX_ATTEMPTS = 5;
     static final int OTP_MAX_RESENDS = 3;
     static final int OTP_RESEND_WAIT_SECONDS = 30;
@@ -83,33 +85,33 @@ public class DeviceSecurityService {
     // ============================================================== the decision at sign-in
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public Gate gate(long userId, String email, String name, String rawToken, String ip, String userAgent) {
+    public Gate gate(long userId, String email, String name, String rawToken, String ip, String userAgent, String reportedIp) {
         DeviceInfo info = DeviceInfo.parse(userAgent);
         boolean otpOn = flag("security.newDeviceOtp");
         boolean mailOk = mail.ready();
         Map<String, Object> device = findDevice(rawToken);
-        String location = location(ip);
+        String location = place(ip, reportedIp);
 
         if (device != null && ((Number) device.get("user_id")).longValue() == userId) {
             long id = ((Number) device.get("id")).longValue();
             String status = (String) device.get("status");
             if ("TRUSTED".equals(status)) {
-                touch(id, ip, location, info);
-                newNetworkCheck(userId, email, name, ip);
+                touch(id, ip, location, info, reportedIp);
+                newNetworkCheck(userId, email, name, ip, reportedIp);
                 return new Gate("ALLOW", id, null, "TRUSTED", null, null, null);
             }
             if ("NEW".equals(status)) {
                 if (otpOn && mailOk) {
-                    return startOtp(userId, email, name, id, ip, userAgent);
+                    return startOtp(userId, email, name, id, ip, userAgent, reportedIp);
                 }
-                touch(id, ip, location, info);
+                touch(id, ip, location, info, reportedIp);
                 return new Gate("ALLOW", id, null, "NEW", null, null, null);
             }
             // REVOKED: this browser was blocked by the Super Admin
             alert(userId, email, "REVOKED_DEVICE", name + " tried to sign in from a device the Super Admin revoked ("
-                    + info.label() + ").", ip, true);
+                    + info.label() + ", " + where(ip, reportedIp) + ").", ip, true);
             if (otpOn && mailOk) {
-                return startOtp(userId, email, name, null, ip, userAgent);
+                return startOtp(userId, email, name, null, ip, userAgent, reportedIp);
             }
             return new Gate("BLOCKED", id, null, "REVOKED", null, null,
                     "This device was blocked by the Super Admin. Use your usual device or ask the Super Admin.");
@@ -123,16 +125,16 @@ public class DeviceSecurityService {
         Long devices = jdbc.queryForObject("SELECT COUNT(*) FROM security_devices WHERE user_id = ? AND status <> 'REVOKED'", Long.class, userId);
         boolean first = devices == null || devices == 0;
         if (otpOn && mailOk) {
-            return startOtp(userId, email, name, null, ip, userAgent);
+            return startOtp(userId, email, name, null, ip, userAgent, reportedIp);
         }
         if (otpOn) {
             alert(userId, email, "OTP_SKIPPED", "New-device codes are on, but email is not ready, so " + name
                     + " signed in from a new device without a code (" + info.label() + ").", ip, false);
         }
         String token = newToken();
-        long id = insertDevice(userId, token, info, ip, location, first ? "TRUSTED" : "NEW", first ? "FIRST" : null);
+        long id = insertDevice(userId, token, info, ip, location, first ? "TRUSTED" : "NEW", first ? "FIRST" : null, reportedIp);
         if (!first || sharedWith != null) {
-            alert(userId, email, "NEW_DEVICE", name + " signed in from a new device: " + info.label() + ", IP " + safe(ip)
+            alert(userId, email, "NEW_DEVICE", name + " signed in from a new device: " + info.label() + ", " + where(ip, reportedIp)
                     + (location == null ? "" : ", " + location)
                     + (sharedWith == null ? "" : ". This browser was also used by " + sharedWith + "."), ip, true);
         }
@@ -141,7 +143,7 @@ public class DeviceSecurityService {
 
     // ============================================================== email codes
 
-    private Gate startOtp(long userId, String email, String name, Long deviceId, String ip, String userAgent) {
+    private Gate startOtp(long userId, String email, String name, Long deviceId, String ip, String userAgent, String reportedIp) {
         String challenge = newToken();
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
         jdbc.update("UPDATE security_device_otps SET used_at = now() WHERE user_id = ? AND used_at IS NULL", userId);
@@ -149,8 +151,7 @@ public class DeviceSecurityService {
                         + "VALUES (?, ?, ?, ?, ?, ?, ?)", userId, sha256(challenge), codeHash(challenge, code), deviceId,
                 Timestamp.from(Instant.now().plus(Duration.ofMinutes(OTP_MINUTES))), MailService.clip(ip, 64), MailService.clip(userAgent, 300));
         sendCode(email, name, code, ip, userAgent);
-        jdbc.update("INSERT INTO login_history (user_id, email_attempted, event, ip_address, user_agent, device_id, device_trust) "
-                + "VALUES (?, ?, 'OTP_SENT', ?, ?, ?, 'NEW')", userId, email, MailService.clip(ip, 45), MailService.clip(userAgent, 300), deviceId);
+        logAttempt(userId, email, "OTP_SENT", ip, userAgent, Instant.now(), deviceId, "NEW", reportedIp);
         return new Gate("OTP", deviceId, null, "NEW", challenge, mask(email), null);
     }
 
@@ -173,7 +174,7 @@ public class DeviceSecurityService {
 
     /** Checks the code. Wrong codes count; after 5 the code stops working. */
     @Transactional(noRollbackFor = ResponseStatusException.class)
-    public Verified verify(String challenge, String code, String ip, String userAgent) {
+    public Verified verify(String challenge, String code, String ip, String userAgent, String reportedIp) {
         Map<String, Object> otp = findOtp(challenge);
         long otpId = ((Number) otp.get("id")).longValue();
         long userId = ((Number) otp.get("user_id")).longValue();
@@ -183,8 +184,7 @@ public class DeviceSecurityService {
             int attempts = ((Number) otp.get("attempts")).intValue() + 1;
             jdbc.update("UPDATE security_device_otps SET attempts = ?, used_at = CASE WHEN ? >= ? THEN now() ELSE used_at END WHERE id = ?",
                     attempts, attempts, OTP_MAX_ATTEMPTS, otpId);
-            jdbc.update("INSERT INTO login_history (user_id, email_attempted, event, ip_address, user_agent, device_trust) "
-                    + "VALUES (?, ?, 'OTP_FAILED', ?, ?, 'NEW')", userId, email, MailService.clip(ip, 45), MailService.clip(userAgent, 300));
+            logAttempt(userId, email, "OTP_FAILED", ip, userAgent, Instant.now(), null, "NEW", reportedIp);
             int left = OTP_MAX_ATTEMPTS - attempts;
             if (left <= 0) {
                 alert(userId, email, "OTP_FAILED", (String) otp.get("full_name") + " typed a wrong sign-in code " + OTP_MAX_ATTEMPTS
@@ -195,20 +195,17 @@ public class DeviceSecurityService {
         }
         jdbc.update("UPDATE security_device_otps SET used_at = now() WHERE id = ?", otpId);
         DeviceInfo info = DeviceInfo.parse(userAgent);
-        String location = location(ip);
+        String location = place(ip, reportedIp);
         Long deviceId = otp.get("device_id") == null ? null : ((Number) otp.get("device_id")).longValue();
         String token = null;
         if (deviceId == null) {
             token = newToken();
-            deviceId = insertDevice(userId, token, info, ip, location, "TRUSTED", "OTP");
+            deviceId = insertDevice(userId, token, info, ip, location, "TRUSTED", "OTP", reportedIp);
         } else {
             jdbc.update("UPDATE security_devices SET status = 'TRUSTED', trusted_by = 'OTP' WHERE id = ?", deviceId);
-            touch(deviceId, ip, location, info);
+            touch(deviceId, ip, location, info, reportedIp);
         }
-        jdbc.update("INSERT INTO login_history (user_id, email_attempted, event, ip_address, user_agent, device_id, device_trust, browser, "
-                        + "browser_version, os, device_type, location) VALUES (?, ?, 'OTP_VERIFIED', ?, ?, ?, 'TRUSTED', ?, ?, ?, ?, ?)",
-                userId, email, MailService.clip(ip, 45), MailService.clip(userAgent, 300), deviceId, info.browser(),
-                info.browserVersion(), info.os(), info.deviceType(), location);
+        logAttempt(userId, email, "OTP_VERIFIED", ip, userAgent, Instant.now(), deviceId, "TRUSTED", reportedIp);
         return new Verified(userId, deviceId, token);
     }
 
@@ -251,13 +248,54 @@ public class DeviceSecurityService {
      * Saves one sign-in attempt WITH its device, browser, system and location, in one INSERT.
      * login_history is add-only (V5 database trigger blocks every UPDATE), so the details must go in at once.
      */
-    public void logAttempt(Long userId, String email, String event, String ip, String userAgent, Instant at, Long deviceId, String trust) {
+    public void logAttempt(Long userId, String email, String event, String ip, String userAgent, Instant at, Long deviceId, String trust,
+                           String reportedIp) {
         DeviceInfo info = DeviceInfo.parse(userAgent);
         jdbc.update("INSERT INTO login_history (user_id, email_attempted, event, ip_address, user_agent, created_at, device_id, device_trust, "
-                        + "browser, browser_version, os, device_type, location) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + "browser, browser_version, os, device_type, location, reported_ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 userId, MailService.clip(email == null ? "" : email, 254), event, MailService.clip(ip, 45), MailService.clip(userAgent, 300),
                 Timestamp.from(at == null ? Instant.now() : at), deviceId, trust, MailService.clip(info.browser(), 40),
-                MailService.clip(info.browserVersion(), 20), MailService.clip(info.os(), 40), info.deviceType(), MailService.clip(location(ip), 120));
+                MailService.clip(info.browserVersion(), 20), MailService.clip(info.os(), 40), info.deviceType(),
+                MailService.clip(place(ip, reportedIp), 120), reportedIp);
+    }
+
+    /**
+     * The internet (public) IP address the browser found out about itself just before signing in (Step 46).
+     * Kept only when it looks like a real public address. The browser can lie, so it is shown as "reported by the browser"
+     * and is never used to decide who may sign in.
+     */
+    public static String cleanReportedIp(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String v = raw.trim();
+        boolean v4 = v.matches("^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$");
+        boolean v6 = v.length() <= 45 && v.contains(":") && v.matches("^[0-9a-fA-F:]{2,45}$");
+        if (!v4 && !v6) {
+            return null;
+        }
+        if (isPrivate(v) || v.startsWith("127.") || v.equals("::1") || v.startsWith("0.")) {
+            return null;
+        }
+        return v;
+    }
+
+    /** The place to show: from the address the server saw, or, when that is a private one, from the browser's internet IP. */
+    String place(String ip, String reportedIp) {
+        String seen = location(ip);
+        boolean hidden = ip == null || ip.isBlank() || isPrivate(ip) || ip.startsWith("127.") || ip.equals("::1");
+        if (reportedIp != null && hidden) {
+            String net = location(reportedIp);
+            if (net != null) {
+                return net;
+            }
+        }
+        return seen;
+    }
+
+    /** "IP 192.168.1.5, internet IP 49.36.10.2" for alert texts. */
+    static String where(String ip, String reportedIp) {
+        return "IP " + safe(ip) + (reportedIp == null ? "" : ", internet IP " + reportedIp);
     }
 
     /** The trust of the device a failed attempt came from (for the activity table). */
@@ -301,6 +339,9 @@ public class DeviceSecurityService {
         }
         if (ip.equals("127.0.0.1") || ip.equals("::1")) {
             return "This computer";
+        }
+        if (DOCKER && ip.matches("^172\\.(1[6-9]|2\\d|3[01])\\.0\\.1$")) {
+            return "Docker gateway - real IP hidden by Docker Desktop";
         }
         if (isPrivate(ip)) {
             return "Private network (office / home)";
@@ -378,29 +419,37 @@ public class DeviceSecurityService {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
-    private long insertDevice(long userId, String token, DeviceInfo info, String ip, String location, String status, String trustedBy) {
+    private long insertDevice(long userId, String token, DeviceInfo info, String ip, String location, String status, String trustedBy,
+                              String reportedIp) {
         Long id = jdbc.queryForObject("INSERT INTO security_devices (user_id, token_hash, label, browser, os, device_type, first_ip, last_ip, "
-                        + "last_location, status, trusted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", Long.class,
-                userId, sha256(token), MailService.clip(info.label(), 120), info.browser(), info.os(), info.deviceType(),
-                MailService.clip(ip, 64), MailService.clip(ip, 64), location, status, trustedBy);
+                        + "last_location, status, trusted_by, last_reported_ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", Long.class,
+                userId, sha256(token), MailService.clip(info.label(), 120), MailService.clip(info.browser(), 40), MailService.clip(info.os(), 40),
+                info.deviceType(), MailService.clip(ip, 64), MailService.clip(ip, 64), MailService.clip(location, 120), status, trustedBy, reportedIp);
         return id == null ? 0 : id;
     }
 
-    private void touch(long deviceId, String ip, String location, DeviceInfo info) {
-        jdbc.update("UPDATE security_devices SET last_seen_at = now(), last_ip = ?, last_location = COALESCE(?, last_location), label = ? WHERE id = ?",
-                MailService.clip(ip, 64), location, MailService.clip(info.label(), 120), deviceId);
+    private void touch(long deviceId, String ip, String location, DeviceInfo info, String reportedIp) {
+        jdbc.update("UPDATE security_devices SET last_seen_at = now(), last_ip = ?, last_location = COALESCE(?, last_location), label = ?, "
+                        + "last_reported_ip = COALESCE(?, last_reported_ip) WHERE id = ?",
+                MailService.clip(ip, 64), MailService.clip(location, 120), MailService.clip(info.label(), 120), reportedIp, deviceId);
     }
 
-    private void newNetworkCheck(long userId, String email, String name, String ip) {
-        if (ip == null || ip.equals("127.0.0.1") || ip.equals("::1")) {
+    private void newNetworkCheck(long userId, String email, String name, String ip, String reportedIp) {
+        // the internet IP tells networks apart best; the address the server saw is used when the browser gave none
+        boolean useReported = reportedIp != null;
+        String net = useReported ? reportedIp : ip;
+        if (net == null || net.equals("127.0.0.1") || net.equals("::1")) {
             return;
         }
-        Long seen = jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE user_id = ? AND event = 'LOGIN_SUCCESS' AND ip_address = ?",
-                Long.class, userId, ip);
-        Long any = jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE user_id = ? AND event = 'LOGIN_SUCCESS'", Long.class, userId);
+        String column = useReported ? "reported_ip" : "ip_address";
+        Long seen = jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE user_id = ? AND event = 'LOGIN_SUCCESS' AND " + column + " = ?",
+                Long.class, userId, net);
+        Long any = jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE user_id = ? AND event = 'LOGIN_SUCCESS' AND " + column + " IS NOT NULL",
+                Long.class, userId);
         if (seen != null && seen == 0 && any != null && any > 0) {
-            String where = location(ip);
-            alert(userId, email, "NEW_NETWORK", name + " signed in from a new network: IP " + ip + (where == null ? "" : " (" + where + ")") + ".", ip, false);
+            String place = location(net);
+            alert(userId, email, "NEW_NETWORK", name + " signed in from a new network: " + (useReported ? "internet IP " : "IP ") + net
+                    + (place == null ? "" : " (" + place + ")") + ".", ip, false);
         }
     }
 

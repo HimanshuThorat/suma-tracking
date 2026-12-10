@@ -4,7 +4,7 @@ import { rules } from '../validation.js'
 import { ThemeToggle } from '../theme.jsx'
 import { playBell } from '../sound.js'
 import CodeSphere from '../CodeSphere.jsx'
-import { getDeviceToken, saveDeviceToken } from '../trust.js'
+import { getDeviceToken, internetIp, internetIpWithin, saveDeviceToken } from '../trust.js'
 
 // Step 40: secure sign-in screen. The role list is for information only: a person's role comes from
 // their account, never from what they click here.
@@ -32,6 +32,9 @@ export default function LoginPage({ onLoggedIn, theme, onTheme }) {
   const [granted, setGranted] = useState(null)
   const [challenge, setChallenge] = useState(null)
 
+  // Step 46: start finding the internet IP as soon as the page opens (shown to the Super Admin only)
+  useEffect(() => { internetIp() }, [])
+
   function enter(res, who) {
     saveDeviceToken(who, res.deviceToken)
     setToken(res.token)
@@ -49,7 +52,7 @@ export default function LoginPage({ onLoggedIn, theme, onTheme }) {
     if (!password) { setError('Enter your password.'); return }
     setBusy(true)
     try {
-      const res = await api.login(email.trim(), password, getDeviceToken(email))
+      const res = await api.login(email.trim(), password, getDeviceToken(email), await internetIpWithin())
       if (res.codeRequired) {
         setPassword('')
         setChallenge({ id: res.challenge, maskedEmail: res.maskedEmail })
@@ -107,7 +110,7 @@ export default function LoginPage({ onLoggedIn, theme, onTheme }) {
               {busy ? 'Verifying...' : 'Sign in'}
             </button>
             <p className="fine">After 5 wrong passwords the account is locked for 15 minutes. A sign-in sound plays when access is granted.</p>
-            <p className="fine monitor-note">For security, every sign-in is recorded: time, IP address, browser, system and device.</p>
+            <p className="fine monitor-note">For security, every sign-in is recorded: time, IP address (local and internet), browser, system and device.</p>
           </form>
         </section>
         )}
@@ -206,7 +209,7 @@ function DeviceCode({ challenge, onBack, onDone }) {
     setBusy(true)
     setError('')
     try {
-      const res = await api.verifyDeviceCode(challenge.id, code)
+      const res = await api.verifyDeviceCode(challenge.id, code, await internetIpWithin())
       onDone(res)
     } catch (e) {
       setError(e.message)
