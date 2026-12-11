@@ -22,6 +22,7 @@ if (-not $volume) {
 }
 
 $env:SUMA_MAIL_PASSWORD = Read-MailPassword $Root
+Set-DataKey $Root
 
 Step "3/5  Building and starting. The FIRST time takes 5 to 15 minutes (it downloads Java, Node and PostgreSQL)..."
 $since = Get-Since

@@ -160,12 +160,16 @@ function TeamAdmin() {
                     <td className="num">{fmtNumber(w?.escalatedOpen || 0)}</td>
                     <td className="num">{fmtNumber(w?.doneLast30Days || 0)}</td>
                     <td className="num">{w?.oldestOpenMinutes != null ? fmtMinutes(w.oldestOpenMinutes) : '-'}</td>
-                    <td>{u.status === 'ACTIVE' ? <span className="tag ok">Active</span> : <span className="tag">Inactive</span>}</td>
+                    <td>{u.status === 'ACTIVE' ? <span className="tag ok">Active</span> : u.status === 'ONBOARDING' ? <span className="tag warn">Onboarding</span> : <span className="tag">Inactive</span>}</td>
                     <td className="actions-col">
                       <IconButton label={`Edit ${u.fullName}`} onClick={() => setEditing(u)}><EditIcon /></IconButton>
-                      <button className="btn small" type="button" onClick={() => setToggling(u)}>
-                        {u.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                      </button>
+                      {u.status === 'ONBOARDING' ? (
+                        <a className="btn small" href="#/elm">Finish onboarding</a>
+                      ) : (
+                        <button className="btn small" type="button" onClick={() => setToggling(u)}>
+                          {u.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 )

@@ -47,6 +47,9 @@ public final class RouteRules {
         add("GET", "/api/attendance/live", "live shift board", "ATTENDANCE_VIEW", "ATTENDANCE_MANAGE");
         add("GET", "/api/attendance/activity/**", "activity timeline and report of a person", "ATTENDANCE_VIEW", "ATTENDANCE_MANAGE", "ATTENDANCE_REPORTS");
         add("*", "/api/journey/**", "people journey: onboarding and offboarding", "EMPLOYEE_JOURNEY");
+        // ---- Step 50: Employee Lifecycle (salary, bank and documents are checked again inside) and profile photos
+        add("*", "/api/elm/**", "employee lifecycle: onboarding and offboarding", "EMPLOYEE_LIFECYCLE");
+        add("*", "/api/photos/**", "profile photos (own photo; HR for employees)");
 
         // ---- attendance of other people (Step 41)
         add("*", "/api/attendance/reports/**", "view or send attendance reports", "ATTENDANCE_REPORTS");

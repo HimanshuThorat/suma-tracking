@@ -36,6 +36,8 @@ services:
       # Step 43: email. The settings are in config/mail-and-reports.properties; the password is typed at start.
       SUMA_CONFIG_FILE: /app/config/mail-and-reports.properties
       SUMA_MAIL_PASSWORD: ${SUMA_MAIL_PASSWORD:-}
+      # Step 50: key for bank account numbers, from private-data\data-key.txt (made by the start script)
+      SUMA_DATA_KEY: ${SUMA_DATA_KEY:-}
       # Step 44: in test mode (mail.mode=test) every email goes to the Mailpit test inbox below
       SUMA_MAILPIT_HOST: mailpit
       # Used only once, by the start script, to give the first Super Admin a temporary password

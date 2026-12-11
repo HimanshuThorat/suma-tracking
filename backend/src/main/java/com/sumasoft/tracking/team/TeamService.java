@@ -88,6 +88,10 @@ public class TeamService {
                     "Team changes are allowed only on ACTIVE projects. This project is " + project.getStatus());
         }
         AppUser user = findUser(request.userId());
+        if ("ONBOARDING".equals(user.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This employee is still in onboarding. Complete onboarding in Employee Lifecycle first.");
+        }
         if (!"ACTIVE".equals(user.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This employee is not active");
         }

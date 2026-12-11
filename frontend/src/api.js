@@ -106,6 +106,32 @@ export async function downloadFile(path, query, fallbackName) {
 }
 
 export const api = {
+  // ---- Step 50: Employee Lifecycle (onboarding / offboarding) and profile photos
+  elmList: (q, filter) => request('GET', '/api/elm', { query: { q, filter } }),
+  elmOptions: () => request('GET', '/api/elm/options'),
+  elmCreate: (body) => request('POST', '/api/elm/employees', { body }),
+  elmPerson: (id) => request('GET', `/api/elm/employees/${id}`),
+  elmSave: (id, part, body) => request('PUT', `/api/elm/employees/${id}/${part}`, { body }),
+  elmAccount: (id) => request('GET', `/api/elm/employees/${id}/account`),
+  elmUpload: (id, docType, note, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('docType', docType)
+    if (note) form.append('note', note)
+    return request('POST', `/api/elm/employees/${id}/documents`, { form })
+  },
+  elmDownloadDoc: (docId, name) => downloadFile(`/api/elm/documents/${docId}/download`, {}, name || 'document'),
+  elmDocAction: (docId, action) => request('POST', `/api/elm/documents/${docId}/${action}`),
+  elmAsset: (id, body) => request('POST', `/api/elm/employees/${id}/assets`, { body }),
+  elmCompleteOnboarding: (id) => request('POST', `/api/elm/employees/${id}/onboarding/complete`),
+  elmAssign: (id, body) => request('POST', `/api/elm/employees/${id}/assign`, { body }),
+  elmStartExit: (id, body) => request('POST', `/api/elm/employees/${id}/exit`, { body }),
+  elmSaveExit: (exitId, body) => request('PUT', `/api/elm/exits/${exitId}`, { body }),
+  elmExitAction: (exitId, action) => request('POST', `/api/elm/exits/${exitId}/${action}`),
+  photoGet: (userId) => request('GET', `/api/photos/${userId}`),
+  photoSave: (userId, dataUrl) => request('PUT', `/api/photos/${userId || 'me'}`, { body: { dataUrl } }),
+  photoRemove: (userId) => request('DELETE', `/api/photos/${userId || 'me'}`),
+
   // ---- Step 48: Roster (shift timetable) + Friday weekly import
   rosterProjects: () => request('GET', '/api/roster/projects'),
   rosterShiftTypes: () => request('GET', '/api/roster/shift-types'),

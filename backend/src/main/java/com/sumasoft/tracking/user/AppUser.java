@@ -146,6 +146,11 @@ public class AppUser {
         this.status = "INACTIVE";
     }
 
+    /** Step 50: new employees wait in onboarding (cannot sign in, cannot be put on projects). */
+    public void startOnboarding() {
+        this.status = "ONBOARDING";
+    }
+
     // ---------- Login helpers ----------
 
     public boolean hasPassword() {

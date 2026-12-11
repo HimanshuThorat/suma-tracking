@@ -80,3 +80,4 @@
 .jr-salary h3 { font-size: 15px; margin: 0 0 8px; }
 .jr-offers { margin: 0; padding-left: 18px; font-size: 13.5px; }
 @media (max-width: 760px) { .jr-gantt li { grid-template-columns: 1fr; } .jr-g-dates { text-align: left; } .jr-hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.jr-moved { margin: 4px 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--panel-3, #EEF1F6); font-size: 13px; }

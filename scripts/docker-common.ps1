@@ -9,7 +9,7 @@ function Good([string]$Text) { Write-Host "     $Text" -ForegroundColor Green }
 function Fail([string]$Text) {
     Write-Host ""
     Write-Host $Text -ForegroundColor Red
-    Remove-Item Env:SUMA_DB_PASSWORD, Env:SUMA_MAIL_PASSWORD, Env:SUMA_BOOTSTRAP_ADMIN_EMAIL, Env:SUMA_BOOTSTRAP_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:SUMA_DB_PASSWORD, Env:SUMA_MAIL_PASSWORD, Env:SUMA_BOOTSTRAP_ADMIN_EMAIL, Env:SUMA_BOOTSTRAP_ADMIN_PASSWORD, Env:SUMA_DATA_KEY -ErrorAction SilentlyContinue
     exit 1
 }
 
@@ -113,4 +113,20 @@ function Wait-ForBackend([scriptblock]$GetLogs, [int]$Seconds) {
     }
     Write-Host ""
     return 'TIMEOUT'
+}
+
+# Step 50: the data key that protects bank account numbers (AES-256). Made once, kept in private-data (never in git).
+# BACK UP private-data\data-key.txt: without it, saved account numbers cannot be read again.
+function Set-DataKey([string]$Root) {
+    $dir = Join-Path $Root 'private-data'
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    $file = Join-Path $dir 'data-key.txt'
+    if (-not (Test-Path $file)) {
+        $bytes = New-Object byte[] 32
+        [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        [System.IO.File]::WriteAllText($file, [Convert]::ToBase64String($bytes))
+        Write-Host "     Made a new data key: $file  (keep a backup copy of this file in a safe place)" -ForegroundColor Yellow
+    }
+    $env:SUMA_DATA_KEY = ([System.IO.File]::ReadAllText($file)).Trim()
+    Good "Data key loaded."
 }

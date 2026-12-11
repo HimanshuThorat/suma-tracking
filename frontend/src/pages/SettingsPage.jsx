@@ -4,6 +4,7 @@ import { useCan } from '../permissions.js'
 import { PageHead, Toast } from '../components.jsx'
 import { FIX_MESSAGE } from '../validation.js'
 import { fmtDateTime } from '../format.js'
+import { PhotoPicker } from '../photo.jsx'
 
 const PRIORITIES = [['CRITICAL', 'Critical'], ['HIGH', 'High'], ['MEDIUM', 'Medium'], ['LOW', 'Low']]
 const GROUP_LABEL = { OPEN: 'Open or in progress', IN_PROGRESS: 'Open or in progress', PENDING: 'Waiting', RESOLVED: 'Done', CLOSED: 'Done' }
@@ -75,6 +76,8 @@ function MyAccount({ user }) {
   return (
     <section className="panel">
       <div className="panel-head"><h2>My account</h2></div>
+      <h3>My profile photo</h3>
+      <PhotoPicker ownerId={user.id} name={user.fullName} onMessage={setMsg} />
       <dl className="set-facts">
         <div><dt>Name</dt><dd>{user.fullName}</dd></div>
         <div><dt>Login email</dt><dd>{user.email}</dd></div>

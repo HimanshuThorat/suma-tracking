@@ -49,6 +49,17 @@ if ($testMode) { Remove-Item Env:SUMA_MAIL_PASSWORD -ErrorAction SilentlyContinu
 elseif ($mailPw) { $env:SUMA_MAIL_PASSWORD = $mailPw; Write-Host "     Email is on." -ForegroundColor Green }
 else { Remove-Item Env:SUMA_MAIL_PASSWORD -ErrorAction SilentlyContinue; Write-Host "     Email is off for this run." -ForegroundColor Yellow }
 
+# Step 50: the data key for bank account numbers (made once in private-data; back it up)
+$keyFile = "C:\Dev\SumaTracking\private-data\data-key.txt"
+if (-not (Test-Path $keyFile)) {
+    $bytes = New-Object byte[] 32
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    New-Item -ItemType Directory -Force -Path (Split-Path $keyFile -Parent) | Out-Null
+    [System.IO.File]::WriteAllText($keyFile, [Convert]::ToBase64String($bytes))
+    Write-Host "     Made a new data key: $keyFile  (keep a backup copy)" -ForegroundColor Yellow
+}
+$env:SUMA_DATA_KEY = ([System.IO.File]::ReadAllText($keyFile)).Trim()
+
 Write-Host "3/4  Freeing port 8080 (stopping an old backend if one is still running)..." -ForegroundColor Cyan
 Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue |
     ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }

@@ -82,7 +82,7 @@ public class JourneyService {
 
     private void ensureRows() {
         jdbc.update("INSERT INTO employee_journey (user_id, joined_on, exit_status) SELECT u.id, (u.created_at AT TIME ZONE 'Asia/Kolkata')::date, "
-                + "CASE WHEN u.status = 'ACTIVE' THEN 'NONE' ELSE 'LEFT' END FROM users u WHERE NOT EXISTS (SELECT 1 FROM employee_journey j WHERE j.user_id = u.id)");
+                + "CASE WHEN u.status = 'INACTIVE' THEN 'LEFT' ELSE 'NONE' END FROM users u WHERE NOT EXISTS (SELECT 1 FROM employee_journey j WHERE j.user_id = u.id)");
     }
 
     // ================================================================== list and summary
@@ -102,7 +102,7 @@ public class JourneyService {
         switch (f) {
             case "ACTIVE" -> sql.append(" AND u.status = 'ACTIVE' AND j.exit_status = 'NONE'");
             case "NOTICE" -> sql.append(" AND j.exit_status = 'NOTICE'");
-            case "LEFT" -> sql.append(" AND (j.exit_status = 'LEFT' OR u.status <> 'ACTIVE')");
+            case "LEFT" -> sql.append(" AND (j.exit_status = 'LEFT' OR u.status = 'INACTIVE')");
             case "NEW" -> sql.append(" AND j.joined_on >= CURRENT_DATE - 90");
             default -> { }
         }

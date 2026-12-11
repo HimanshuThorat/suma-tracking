@@ -96,7 +96,10 @@ public class UserService {
         checkShift(request);
         Role role = findRole(request.roleCode());
         AppUser manager = findManager(request.reportingManagerId(), null);
-        AppUser saved = userRepository.saveAndFlush(AppUser.create(request, role, manager));
+        AppUser created = AppUser.create(request, role, manager);
+        // Step 50: a new employee starts in onboarding; Employee Lifecycle > Complete onboarding makes them ACTIVE
+        created.startOnboarding();
+        AppUser saved = userRepository.saveAndFlush(created);
         UserResponse after = UserResponse.from(saved);
         audit.record("USER_CREATED", "USER", saved.getId(), null, null, null, after);
         return after;
@@ -128,6 +131,10 @@ public class UserService {
     public UserResponse activateUser(Long id) {
         access.requireSuperAdmin(access.current());
         AppUser user = findUser(id);
+        if ("ONBOARDING".equals(user.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This employee is still in onboarding. Finish it in Employee Lifecycle > Complete onboarding.");
+        }
         UserResponse before = UserResponse.from(user);
         user.activate();
         UserResponse after = UserResponse.from(userRepository.saveAndFlush(user));

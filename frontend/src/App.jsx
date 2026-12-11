@@ -24,6 +24,8 @@ import NotificationsPage from './pages/NotificationsPage.jsx'
 import AutomationPage from './pages/AutomationPage.jsx'
 import AttendancePage from './pages/AttendancePage.jsx'
 import PasswordResetPage from './pages/PasswordResetPage.jsx'
+import ElmPage from './pages/ElmPage.jsx'
+import { Avatar } from './photo.jsx'
 import { AttendanceProvider, PunchBanner, TopbarTimer } from './attendance.jsx'
 
 // Step 39: each menu item needs one of these permissions (no list = every signed-in employee).
@@ -43,6 +45,7 @@ const MENU = [
   { key: 'notifications', label: 'Notifications', icon: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0' },
   { key: 'knowledge', label: 'Knowledge Base', icon: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5', perms: ['KB_VIEW', 'KB_MANAGE'] },
   { key: 'security', label: 'Security', icon: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', perms: ['ROLE_MANAGE', 'AUDIT_VIEW'] },
+  { key: 'elm', label: 'Employee Lifecycle', icon: 'M15 19v-1a4 4 0 0 0-8 0v1M11 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M18 8v6M15 11h6', perms: ['EMPLOYEE_LIFECYCLE'] },
   { key: 'journey', label: 'People Journey', icon: 'M5 20a7 7 0 0 1 14 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8l2 2-2 2M3 8l2 2-2 2', perms: ['EMPLOYEE_JOURNEY'] },
   { key: 'pcm', label: 'PCM (Project Cost)', superOnly: true, icon: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6' },
   { key: 'login-security', label: 'Login Security', icon: 'M4 5h16v11H4zM8 20h8M12 16v4M7 9l2 2-2 2M11 13h4', perms: ['SECURITY_MONITOR'] },
@@ -226,7 +229,7 @@ export default function App() {
             </a>
             <div className="user-menu">
               <button type="button" className="user-chip" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
-                <span className="me-avatar" aria-hidden="true">{initials(user.fullName)}</span>
+                <Avatar userId={user.id} name={user.fullName} className="me-avatar" />
                 <span className="user-chip-text">
                   <span className="user-chip-name">{user.fullName}</span>
                   <span className="user-chip-role">{user.roleName}</span>
@@ -264,6 +267,7 @@ export default function App() {
             {current === 'pcm' && perm.superAdmin && <PcmPage />}
             {current === 'roster' && <RosterPage />}
             {current === 'journey' && <JourneyPage />}
+            {current === 'elm' && <ElmPage user={user} />}
             {current === 'sla' && <SlaPage user={user} />}
             {current === 'automation' && <AutomationPage user={user} />}
             {current === 'notifications' && <NotificationsPage user={user} onCountChange={setUnread} />}
@@ -292,8 +296,4 @@ function AccessDenied({ page, role }) {
       </section>
     </div>
   )
-}
-
-function initials(name) {
-  return (name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 }
