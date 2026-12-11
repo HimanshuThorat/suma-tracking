@@ -14,6 +14,7 @@ const KIND = {
   DAILY_SUMMARY: { label: 'Daily summary', tone: 'ok' },
   ATTENDANCE: { label: 'Attendance', tone: 'warn' },
   SECURITY: { label: 'Security alert', tone: 'bad' },
+  ROSTER: { label: 'Roster', tone: 'warn' },
 }
 
 /** The signed-in employee's notifications (Step 37). */

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { usePulse } from './pulse.js'
 import { api, getToken } from './api.js'
 import { playAlarm, playLoudBell } from './sound.js'
 
@@ -103,6 +104,9 @@ export function AttendanceProvider({ children }) {
     window.addEventListener('focus', onFocus)
     return () => { clearInterval(id); window.removeEventListener('focus', onFocus) }
   }, [load])
+
+  // Step 48: every minute, "is this person at the computer" for Shift Watch
+  usePulse(Boolean(getToken()))
 
   // once per sign-in: tell the server which computer and network this is
   useEffect(() => {

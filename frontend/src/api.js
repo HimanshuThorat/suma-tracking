@@ -106,6 +106,55 @@ export async function downloadFile(path, query, fallbackName) {
 }
 
 export const api = {
+  // ---- Step 48: Roster (shift timetable) + Friday weekly import
+  rosterProjects: () => request('GET', '/api/roster/projects'),
+  rosterShiftTypes: () => request('GET', '/api/roster/shift-types'),
+  rosterAddShiftType: (body) => request('POST', '/api/roster/shift-types', { body }),
+  rosterMine: (month) => request('GET', '/api/roster/me', { query: { month } }),
+  rosterMonth: (projectId, month) => request('GET', `/api/roster/${projectId}/${month}`),
+  rosterSaveCells: (projectId, month, cells) => request('PUT', `/api/roster/${projectId}/${month}/cells`, { body: { cells } }),
+  rosterCopyPrevious: (projectId, month) => request('POST', `/api/roster/${projectId}/${month}/copy-previous`),
+  rosterPublish: (projectId, month, note) => request('POST', `/api/roster/${projectId}/${month}/publish`, { body: { note: note || null } }),
+  rosterAck: (projectId, month) => request('POST', `/api/roster/${projectId}/${month}/ack`),
+  rosterResults: (projectId, from, to) => request('GET', `/api/roster/${projectId}/results`, { query: { from, to } }),
+  rosterImports: (projectId) => request('GET', `/api/roster/${projectId}/imports`),
+  rosterDownload: (projectId, month, which) => downloadFile(`/api/roster/${projectId}/${month}/download`, { which }, `roster-${month}.xlsx`),
+  rosterImport: (projectId, apply, { file, sheet, from, to, links, publish }) => {
+    const form = new FormData()
+    form.append('file', file)
+    if (sheet) form.append('sheet', sheet)
+    if (from) form.append('from', from)
+    if (to) form.append('to', to)
+    if (publish === false) form.append('publish', 'false')
+    Object.entries(links || {}).forEach(([name, id]) => { if (id) form.append('link', `${name}|${id}`) })
+    return request('POST', `/api/roster/${projectId}/import/${apply ? 'apply' : 'preview'}`, { form })
+  },
+
+  // ---- Step 48: live shift board, activity, pulse
+  attendancePulse: (active, visible) => request('POST', '/api/attendance/me/pulse', { body: { active, visible } }),
+  attendanceLive: (date) => request('GET', '/api/attendance/live', { query: { date } }),
+  attendanceActivity: (userId, date) => request('GET', `/api/attendance/activity/${userId}`, { query: { date } }),
+  downloadActivity: (userId, from, to, name) => downloadFile(`/api/attendance/activity/${userId}/download`, { from, to }, `activity-${name || userId}-${from}.xlsx`),
+
+  // ---- Step 48: People Journey
+  journeyList: (q, filter) => request('GET', '/api/journey', { query: { q, filter } }),
+  journeyPerson: (id) => request('GET', `/api/journey/${id}`),
+  journeyProfile: (id, body) => request('PUT', `/api/journey/${id}/profile`, { body }),
+  journeyStartExit: (id, body) => request('POST', `/api/journey/${id}/exit`, { body }),
+  journeyOffboarding: (id, body) => request('PUT', `/api/journey/${id}/offboarding`, { body }),
+  journeyCompleteExit: (id) => request('POST', `/api/journey/${id}/exit/complete`),
+  journeyCancelExit: (id) => request('POST', `/api/journey/${id}/exit/cancel`),
+  journeyRejoin: (id, joinedOn) => request('POST', `/api/journey/${id}/rejoin`, { body: { joinedOn } }),
+  journeyEvent: (id, body) => request('POST', `/api/journey/${id}/events`, { body }),
+  journeyExport: () => downloadFile('/api/journey/export', {}, 'people-journey.xlsx'),
+
+  // ---- Step 48: PCM salary structures and offers
+  pcmTemplates: () => request('GET', '/api/pcm/ctc-templates'),
+  pcmSaveTemplate: (body) => request('POST', '/api/pcm/ctc-templates', { body }),
+  pcmArchiveTemplate: (id) => request('POST', `/api/pcm/ctc-templates/${id}/archive`),
+  pcmOffers: () => request('GET', '/api/pcm/offers'),
+  pcmSaveOffer: (body) => request('POST', '/api/pcm/offers', { body }),
+
   // password reset by email (Step 43) - these work without signing in
   forgotPassword: (email) => request('POST', '/api/auth/forgot-password', { body: { email } }),
   checkResetLink: (token) => request('GET', '/api/auth/reset-password/check', { query: { token } }),
@@ -159,6 +208,24 @@ export const api = {
   secDeleteDevice: (id) => request('DELETE', `/api/security/devices/${id}`),
   secDeleteAlert: (id) => request('DELETE', `/api/security/alerts/${id}`),
   secCleanup: (what, olderThanDays) => request('POST', '/api/security/cleanup', { body: { what, olderThanDays } }),
+  // Step 47: PCM - Project Cost Management (Super Admin only)
+  pcmOverview: (from, to) => request('GET', '/api/pcm/overview', { query: { from, to } }),
+  pcmProjects: () => request('GET', '/api/pcm/projects'),
+  pcmProject: (id, from, to) => request('GET', `/api/pcm/projects/${id}`, { query: { from, to } }),
+  pcmSaveFinance: (id, body) => request('PUT', `/api/pcm/projects/${id}/finance`, { body }),
+  pcmAddAllocation: (id, body) => request('POST', `/api/pcm/projects/${id}/allocations`, { body }),
+  pcmImportTeam: (id) => request('POST', `/api/pcm/projects/${id}/allocations/import`),
+  pcmUpdateAllocation: (id, body) => request('PUT', `/api/pcm/allocations/${id}`, { body }),
+  pcmRemoveAllocation: (id) => request('DELETE', `/api/pcm/allocations/${id}`),
+  pcmAddExpense: (id, body) => request('POST', `/api/pcm/projects/${id}/expenses`, { body }),
+  pcmRemoveExpense: (id) => request('DELETE', `/api/pcm/expenses/${id}`),
+  pcmPeople: () => request('GET', '/api/pcm/people'),
+  pcmSetCost: (userId, body) => request('POST', `/api/pcm/people/${userId}/costs`, { body }),
+  pcmSettings: () => request('GET', '/api/pcm/settings'),
+  pcmSaveSettings: (body) => request('PUT', '/api/pcm/settings', { body }),
+  pcmCurrencies: () => request('GET', '/api/pcm/currencies'),
+  pcmSaveCurrency: (body) => request('POST', '/api/pcm/currencies', { body }),
+  pcmRefreshRates: () => request('POST', '/api/pcm/currencies/refresh'),
   logout: () => request('POST', '/api/auth/logout'),
   me: () => request('GET', '/api/auth/me'),
   changePassword: (currentPassword, newPassword) =>

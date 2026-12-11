@@ -32,6 +32,7 @@ public final class RouteRules {
         add("*", "/api/notifications/**", "see notifications");
         add("*", "/api/mail/**", "check email (Super Admin)");
         add("*", "/api/security/**", "login and device security", "SECURITY_MONITOR");
+        add("*", "/api/pcm/**", "project cost management (Super Admin only, checked again inside)");
         add("GET", "/api/notifications", "see notifications");
         add("GET", "/api/rbac/me", "see own permissions");
         add("GET", "/api/settings/public", "read basic settings");
@@ -41,6 +42,11 @@ public final class RouteRules {
         add("GET", "/api/projects", "see own projects");
         add("GET", "/api/attendance/me", "see own attendance");
         add("*", "/api/attendance/me/**", "punch in, breaks and punch out");
+        // ---- Step 48: roster (each action checks Project Lead / team inside), live shift board, People Journey
+        add("*", "/api/roster/**", "see and make shift rosters (Project Leads change them)");
+        add("GET", "/api/attendance/live", "live shift board", "ATTENDANCE_VIEW", "ATTENDANCE_MANAGE");
+        add("GET", "/api/attendance/activity/**", "activity timeline and report of a person", "ATTENDANCE_VIEW", "ATTENDANCE_MANAGE", "ATTENDANCE_REPORTS");
+        add("*", "/api/journey/**", "people journey: onboarding and offboarding", "EMPLOYEE_JOURNEY");
 
         // ---- attendance of other people (Step 41)
         add("*", "/api/attendance/reports/**", "view or send attendance reports", "ATTENDANCE_REPORTS");

@@ -1,0 +1,82 @@
+/* Step 48: People Journey. */
+.journey { display: flex; flex-direction: column; gap: 16px; --jr-new: #0EA5E9; --jr-notice: #F59E0B; --jr-left: #94A3B8; --jr-active: var(--green); }
+.jr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.jr-tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow-1); }
+.jr-tile b { font-size: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.jr-tile span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.jr-tile.new b { color: var(--jr-new); } .jr-tile.notice b { color: var(--jr-notice); } .jr-tile.left b { color: var(--jr-left); }
+.jr-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.jr-bar .search { flex: 1; min-width: 220px; }
+.jr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.jr-card { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: flex-start; text-align: left; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); cursor: pointer; position: relative; overflow: hidden; }
+.jr-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--jr-active); }
+.jr-card.s-new::before { background: var(--jr-new); } .jr-card.s-notice::before { background: var(--jr-notice); } .jr-card.s-left::before { background: var(--jr-left); }
+.jr-card.s-left { opacity: .8; }
+.jr-card:hover { border-color: var(--blue); box-shadow: var(--shadow-1); }
+.jr-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--blue), #8B5CF6); flex: none; }
+.jr-avatar.big { width: 64px; height: 64px; border-radius: 18px; font-size: 22px; }
+.jr-card-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.jr-card-main b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jr-card-main small { color: var(--muted); }
+.jr-card-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.jr-lwd { font-size: 12px; font-weight: 700; color: var(--jr-notice); }
+.jr-pill { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.jr-pill.active { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
+.jr-pill.new { background: color-mix(in srgb, var(--jr-new) 15%, transparent); color: var(--jr-new); }
+.jr-pill.notice { background: color-mix(in srgb, var(--jr-notice) 18%, transparent); color: var(--jr-notice); }
+.jr-pill.left { background: color-mix(in srgb, var(--jr-left) 20%, transparent); color: var(--muted); }
+.jr-progress { position: relative; display: block; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 18%, transparent); margin-top: 6px; }
+.jr-progress i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--jr-new); }
+.jr-progress em { position: absolute; right: 0; top: 8px; font-style: normal; font-size: 11px; color: var(--muted); }
+.jr-progress.big { height: 10px; margin: 0 0 22px; }
+.jr-progress.big i { background: var(--green); }
+
+.jr-person { display: flex; flex-direction: column; gap: 14px; }
+.jr-hero { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; padding: 16px; border-radius: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 12%, transparent), color-mix(in srgb, #8B5CF6 10%, transparent)); }
+.jr-hero h2 { margin: 0; font-size: 20px; }
+.jr-hero p { margin: 2px 0 0; }
+.jr-hero-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.jr-hero-stats span { display: flex; flex-direction: column; font-size: 11.5px; color: var(--muted); background: var(--panel); border-radius: 10px; padding: 8px 10px; }
+.jr-hero-stats b { font-size: 15px; color: var(--text); }
+.jr-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.jr-facts div { display: flex; flex-direction: column; padding: 10px; border-radius: 10px; border: 1px solid var(--line); }
+.jr-facts b { font-size: 17px; } .jr-facts span { font-size: 11.5px; color: var(--muted); }
+.jr-story { display: flex; flex-direction: column; gap: 12px; }
+.jr-story-head { display: flex; justify-content: space-between; align-items: center; }
+.jr-story-head h3 { margin: 0; font-size: 15px; }
+.jr-timeline { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; }
+.jr-timeline::before { content: ''; position: absolute; left: 17px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+.jr-timeline li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 6px 0; position: relative; }
+.jr-timeline p { margin: 0; }
+.jr-dot { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--panel); border: 2px solid var(--line); font-size: 13px; z-index: 1; }
+.jr-timeline .k-JOINED .jr-dot, .jr-timeline .k-REJOINED .jr-dot { border-color: var(--green); color: var(--green); }
+.jr-timeline .k-LEFT .jr-dot, .jr-timeline .k-NOTICE .jr-dot { border-color: var(--jr-notice); color: var(--jr-notice); }
+.jr-timeline .k-START .jr-dot { border-color: var(--blue); color: var(--blue); }
+.jr-timeline .k-SALARY .jr-dot, .jr-timeline .k-ROLE_CHANGE .jr-dot { border-color: #8B5CF6; color: #8B5CF6; }
+.jr-form { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+.jr-form .field { flex: 1 1 160px; }
+.jr-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.jr-gantt { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.jr-gantt li { display: grid; grid-template-columns: 170px 1fr 170px; gap: 10px; align-items: center; }
+.jr-g-name { display: flex; flex-direction: column; min-width: 0; } .jr-g-name small { color: var(--muted); }
+.jr-g-track { position: relative; height: 14px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 12%, transparent); }
+.jr-g-bar { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: var(--blue); }
+.jr-g-bar.now { background: linear-gradient(90deg, var(--blue), var(--green)); }
+.jr-g-dates { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; text-align: right; } .jr-g-dates b { color: var(--text); }
+.jr-check ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+.jr-check label { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 13.5px; }
+.jr-check label.done { border-color: color-mix(in srgb, var(--green) 50%, transparent); background: color-mix(in srgb, var(--green) 7%, transparent); }
+.jr-check label.done span { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--green) 60%, transparent); }
+.jr-check small { margin-left: auto; color: var(--muted); font-size: 11px; }
+.jr-onb, .jr-exit { display: flex; flex-direction: column; gap: 14px; }
+.jr-notice { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 12px; background: color-mix(in srgb, var(--jr-notice) 10%, transparent); border: 1px solid color-mix(in srgb, var(--jr-notice) 40%, transparent); }
+.jr-notice p { margin: 0; }
+.jr-count { display: flex; flex-direction: column; align-items: center; min-width: 70px; font-size: 11px; color: var(--muted); }
+.jr-count b { font-size: 30px; color: var(--jr-notice); line-height: 1; }
+.jr-confirm { padding: 14px; border-radius: 12px; border: 1px solid var(--red); background: color-mix(in srgb, var(--red) 7%, transparent); display: flex; flex-direction: column; gap: 10px; }
+.jr-confirm p { margin: 0; }
+.jr-left-card { padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: color-mix(in srgb, var(--muted) 7%, transparent); }
+.jr-left-card p { margin: 0 0 4px; }
+.jr-salary h3 { font-size: 15px; margin: 0 0 8px; }
+.jr-offers { margin: 0; padding-left: 18px; font-size: 13.5px; }
+@media (max-width: 760px) { .jr-gantt li { grid-template-columns: 1fr; } .jr-g-dates { text-align: left; } .jr-hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

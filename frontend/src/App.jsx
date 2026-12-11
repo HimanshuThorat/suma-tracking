@@ -14,6 +14,9 @@ import TeamPage from './pages/TeamPage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import SecurityPage from './pages/SecurityPage.jsx'
 import LoginSecurityPage from './pages/LoginSecurityPage.jsx'
+import PcmPage from './pages/PcmPage.jsx'
+import RosterPage from './pages/RosterPage.jsx'
+import JourneyPage from './pages/JourneyPage.jsx'
 import KnowledgePage from './pages/KnowledgePage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 import SlaPage from './pages/SlaPage.jsx'
@@ -28,6 +31,7 @@ import { AttendanceProvider, PunchBanner, TopbarTimer } from './attendance.jsx'
 const MENU = [
   { key: 'dashboard', label: 'Dashboard', perms: ['DASHBOARD_VIEW'], icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
   { key: 'attendance', label: 'Attendance', icon: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M5 3L2 6M19 3l3 3' },
+  { key: 'roster', label: 'Roster', icon: 'M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M7 14h3M12 14h3M7 18h3' },
   { key: 'clients', label: 'Client Management', icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6', perms: ['CLIENT_MANAGE', 'CLIENT_EDIT_ASSIGNED'] },
   { key: 'projects', label: 'Project Management', icon: 'M3 7h18v13H3zM8 7V4h8v3', perms: ['PROJECT_VIEW', 'PROJECT_MANAGE'] },
   { key: 'integrations', label: 'Integration Management', icon: 'M8 7h8M8 17h8M4 12h16M12 3v4M12 17v4', perms: ['IMPORT_VIEW', 'IMPORT_RUN'] },
@@ -39,6 +43,8 @@ const MENU = [
   { key: 'notifications', label: 'Notifications', icon: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0' },
   { key: 'knowledge', label: 'Knowledge Base', icon: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5', perms: ['KB_VIEW', 'KB_MANAGE'] },
   { key: 'security', label: 'Security', icon: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', perms: ['ROLE_MANAGE', 'AUDIT_VIEW'] },
+  { key: 'journey', label: 'People Journey', icon: 'M5 20a7 7 0 0 1 14 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8l2 2-2 2M3 8l2 2-2 2', perms: ['EMPLOYEE_JOURNEY'] },
+  { key: 'pcm', label: 'PCM (Project Cost)', superOnly: true, icon: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6' },
   { key: 'login-security', label: 'Login Security', icon: 'M4 5h16v11H4zM8 20h8M12 16v4M7 9l2 2-2 2M11 13h4', perms: ['SECURITY_MONITOR'] },
   { key: 'settings', label: 'Settings', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z' },
 ]
@@ -145,7 +151,8 @@ export default function App() {
   if (!perm) return <div className="boot">Opening Suma Tracking...</div>
 
   const ctx = { superAdmin: perm.superAdmin, permissions: new Set(perm.permissions), user }
-  const allowed = (m) => !m.perms || perm.superAdmin || m.perms.some((p) => ctx.permissions.has(p))
+  // superOnly pages (PCM) are for the Super Admin alone: no permission can open them
+  const allowed = (m) => (m.superOnly ? perm.superAdmin : (!m.perms || perm.superAdmin || m.perms.some((p) => ctx.permissions.has(p))))
   const menu = MENU.filter(allowed)
   const wanted = MENU.find((m) => m.key === page)
   const denied = wanted && !allowed(wanted)
@@ -254,6 +261,9 @@ export default function App() {
             {current === 'reports' && <ReportsPage user={user} />}
             {current === 'security' && <SecurityPage user={user} />}
             {current === 'login-security' && <LoginSecurityPage user={user} />}
+            {current === 'pcm' && perm.superAdmin && <PcmPage />}
+            {current === 'roster' && <RosterPage />}
+            {current === 'journey' && <JourneyPage />}
             {current === 'sla' && <SlaPage user={user} />}
             {current === 'automation' && <AutomationPage user={user} />}
             {current === 'notifications' && <NotificationsPage user={user} onCountChange={setUnread} />}

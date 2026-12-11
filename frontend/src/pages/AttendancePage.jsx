@@ -3,6 +3,7 @@ import { api } from '../api.js'
 import { Drawer, PageHead, Toast } from '../components.jsx'
 import { useCan, useMe } from '../permissions.js'
 import AttendanceReports from './AttendanceReports.jsx'
+import ShiftWatch from './ShiftWatch.jsx'
 import {
   AlertIcon, AnalogClock, BREAK_TYPES, BreakFood, FLAG, FlagChips, Ring, ZONE, breakType, bigTime, clock, hm, liveDay, longDate, timeOf,
   useAttendance, useNow,
@@ -23,7 +24,7 @@ export default function AttendancePage() {
   const can = useCan()
   const canView = can('ATTENDANCE_VIEW', 'ATTENDANCE_MANAGE')
   const tabs = [['day', 'My day'], ['history', 'My history']]
-  if (canView) tabs.push(['team', 'Team board'], ['hours', 'Working hours'])
+  if (canView) tabs.push(['watch', 'Shift Watch'], ['team', 'Team board'], ['hours', 'Working hours'])
   const canReports = can('ATTENDANCE_REPORTS')
   if (canReports) tabs.push(['reports', 'Reports'])
   const [tab, setTab] = useState('day')
@@ -37,6 +38,7 @@ export default function AttendancePage() {
       </div>
       {tab === 'day' && <MyDay />}
       {tab === 'history' && <MyHistory />}
+      {tab === 'watch' && canView && <ShiftWatch />}
       {tab === 'team' && canView && <TeamBoard />}
       {tab === 'hours' && canView && <WorkingHours />}
       {tab === 'reports' && canReports && <AttendanceReports />}
